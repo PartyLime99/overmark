@@ -44,6 +44,7 @@ internal sealed class OvermarkHost : IDisposable
             Log.Warn(settingsProblem);
         }
 
+        _history.RecentDays = _settings.RecentDays;
         _quit = quit;
         _tray = new TrayIcon(RunFromMenu, OpenEditor, EditLastCapture, ShowDisplayInfo, OpenSettings, Quit);
         _editors = new EditorLauncher(() => _settings, RememberEditorSettings, OpenSettings, _pins, _history, _tray);
@@ -171,6 +172,7 @@ internal sealed class OvermarkHost : IDisposable
         updated.SnippingKeyPromptDismissed = _settings.SnippingKeyPromptDismissed;
         _settings = updated;
         SaveSettings();
+        _history.RecentDays = _settings.RecentDays;
         ApplyHotkeys();
         Log.Info($"Settings saved from the settings window: {DescribeBindings()}");
     }
@@ -281,6 +283,7 @@ internal sealed class OvermarkHost : IDisposable
 
         var previous = _bindings;
         _settings = settings;
+        _history.RecentDays = _settings.RecentDays;
         ApplyHotkeys();
         if (!SameBindings(previous, _bindings))
         {

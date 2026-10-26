@@ -24,7 +24,7 @@ internal sealed class EditorLauncher(
 
     /// <summary>
     /// Opens a capture (from the preview, a pin, the tray or the command line). An editor that's already open shows
-    /// it in place of its capture and comes to the front, as when it's picked from the list of today's captures,
+    /// it in place of its capture and comes to the front, as when it's picked from the list of recent captures,
     /// rather than a second window opening. Only if that editor is waiting on a question (such as whether to delete
     /// its capture) does the capture get a window of its own, so the answer can't land on the wrong capture.
     /// </summary>
@@ -57,7 +57,7 @@ internal sealed class EditorLauncher(
 
     /// <summary>
     /// Brings up the editor (double-clicking the tray icon, or starting Overmark from its shortcut): the editor that's
-    /// open comes to the front as it is; otherwise one opens on today's newest screenshot, or with no capture, where a
+    /// open comes to the front as it is; otherwise one opens on the newest recent screenshot, or with no capture, where a
     /// note says how to take one.
     /// </summary>
     public void OpenEditor()
@@ -68,14 +68,14 @@ internal sealed class EditorLauncher(
             return;
         }
 
-        var newest = history.TakenOn(DateTime.Today).FirstOrDefault(r => !r.IsVideo);
+        var newest = history.Recent().FirstOrDefault(r => !r.IsVideo);
         var window = (newest is null ? null : Create(newest.Path)) ?? Create(null, null, null);
         window.Show();
         ForegroundWindow.Activate(window);
     }
 
     /// <summary>
-    /// Shows another capture in <paramref name="current"/>'s window, as when it's picked from the list of today's
+    /// Shows another capture in <paramref name="current"/>'s window, as when it's picked from the list of recent
     /// captures. Unsaved marks aren't asked about: they're kept as a draft, and come back (still unsaved) when that
     /// capture is opened again within a day. A capture that's already open elsewhere is just brought to the front.
     /// </summary>
@@ -103,7 +103,7 @@ internal sealed class EditorLauncher(
             if (!TryActivate(path))
             {
                 current.KeepDraft();
-                ShowIn(current, path, owner: current);
+                ShowIn(current, path, owner: current, fromElsewhere: true);
             }
 
             return;
@@ -238,23 +238,24 @@ internal sealed class EditorLauncher(
     }
 
     /// <summary>
-    /// The screenshot to move on to when <paramref name="path"/> is closed or deleted: the next one down today's list
+    /// The screenshot to move on to when <paramref name="path"/> is closed or deleted: the next one down the list
     /// (the one taken before it), or the one above if it's at the bottom. Null if it's the only one.
     /// </summary>
     private string? NextAfter(string path)
     {
-        var screenshots = history.TakenOn(DateTime.Today).Where(r => !r.IsVideo).Select(r => r.Path).ToList();
+        var screenshots = history.Recent().Where(r => !r.IsVideo).Select(r => r.Path).ToList();
         var index = screenshots.FindIndex(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         return index + 1 < screenshots.Count ? screenshots[index + 1] : index > 0 ? screenshots[index - 1] : null;
     }
 
     /// <summary>
     /// Shows <paramref name="path"/> in <paramref name="window"/>, in place of its capture. False if it couldn't be
-    /// read, which <paramref name="owner"/> says (or else a notification does).
+    /// read, which <paramref name="owner"/> says (or else a notification does). <paramref name="fromElsewhere"/> is
+    /// an image picked with Open (or dropped or pasted as a file), which goes on the list as opened now.
     /// </summary>
-    private bool ShowIn(EditorWindow window, string path, Window? owner = null)
+    private bool ShowIn(EditorWindow window, string path, Window? owner = null, bool fromElsewhere = false)
     {
-        if (Prepare(path, owner) is not { } capture)
+        if (Prepare(path, owner, fromElsewhere) is not { } capture)
         {
             return false;
         }
@@ -359,7 +360,7 @@ internal sealed class EditorLauncher(
     /// picture. Null, after saying why, if it can't be read: in a message over <paramref name="owner"/> if there is one,
     /// otherwise in a notification.
     /// </summary>
-    private (BitmapSource Image, EditorDocument? Kept)? Prepare(string path, Window? owner = null)
+    private (BitmapSource Image, EditorDocument? Kept)? Prepare(string path, Window? owner = null, bool fromElsewhere = false)
     {
         var kept = _edits.Find(path);
         BitmapSource image;
@@ -382,8 +383,9 @@ internal sealed class EditorLauncher(
             return null;
         }
 
-        // Opening a capture that was closed off the list puts it back on; an image from elsewhere goes on it.
-        if (history.Knows(path))
+        // Opening a capture that was closed off the list puts it back on; an image from elsewhere goes on it. So does
+        // one opened with Open that the list already knew from too long ago to show, as opened now.
+        if (history.Knows(path) && !(fromElsewhere && !history.IsRecent(path)))
         {
             history.Reopen(path);
         }

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Overmark.Capture;
 
-/// <summary>One saved screenshot or recording, as remembered for the editor's list of today's captures.</summary>
+/// <summary>One saved screenshot or recording, as remembered for the editor's list of recent captures.</summary>
 /// <param name="Seconds">How long a recording is; null for a screenshot.</param>
 /// <param name="Closed">Taken off the list with its close button (it comes back if it's opened again).</param>
 internal sealed record CaptureRecord(string Path, CaptureKind Kind, DateTime TakenAt, int Width, int Height, double? Seconds = null, bool Closed = false)
@@ -19,10 +19,13 @@ internal sealed record CaptureRecord(string Path, CaptureKind Kind, DateTime Tak
 /// </summary>
 internal sealed class CaptureHistory(string filePath)
 {
-    /// <summary>Plenty for a busy day; older entries are dropped as new ones come in.</summary>
-    private const int MaxRecords = 500;
+    /// <summary>Plenty for a busy month; older entries are dropped as new ones come in.</summary>
+    private const int MaxRecords = 2000;
 
-    private static readonly TimeSpan KeepFor = TimeSpan.FromDays(14);
+    /// <summary>The longest the list can be set to show (a month), and a day to spare.</summary>
+    public const int MaxRecentDays = 30;
+
+    private static readonly TimeSpan KeepFor = TimeSpan.FromDays(MaxRecentDays + 1);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -32,11 +35,30 @@ internal sealed class CaptureHistory(string filePath)
     };
 
     private List<CaptureRecord>? _records;
+    private int _recentDays = 1;
 
-    /// <summary>Raised after a capture is added.</summary>
+    /// <summary>Raised after a capture is added, or the list is set to show more or fewer days.</summary>
     public event Action? Changed;
 
     public string FilePath { get; } = filePath;
+
+    /// <summary>How many days the list of recent captures goes back: 1 is just today, 7 is today and the 6 days before.</summary>
+    public int RecentDays
+    {
+        get => _recentDays;
+        set
+        {
+            var days = Math.Clamp(value, 1, MaxRecentDays);
+            if (days != _recentDays)
+            {
+                _recentDays = days;
+                Changed?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>The start of the first day the list of recent captures shows.</summary>
+    private DateTime RecentSince => DateTime.Today.AddDays(1 - RecentDays);
 
     public void Add(CaptureRecord record)
     {
@@ -55,12 +77,19 @@ internal sealed class CaptureHistory(string filePath)
         Changed?.Invoke();
     }
 
-    /// <summary>The captures taken on <paramref name="day"/> whose files are still there and that haven't been closed, newest first.</summary>
-    public IReadOnlyList<CaptureRecord> TakenOn(DateTime day) =>
+    /// <summary>The recent captures (see <see cref="RecentDays"/>) whose files are still there and that haven't been closed, newest first.</summary>
+    public IReadOnlyList<CaptureRecord> Recent() => TakenSince(RecentSince);
+
+    /// <summary>The captures taken on <paramref name="day"/> or after whose files are still there and that haven't been closed, newest first.</summary>
+    public IReadOnlyList<CaptureRecord> TakenSince(DateTime day) =>
         Records()
-            .Where(r => r.TakenAt.Date == day.Date && !r.Closed && File.Exists(r.Path))
+            .Where(r => r.TakenAt >= day.Date && !r.Closed && File.Exists(r.Path))
             .OrderByDescending(r => r.TakenAt)
             .ToList();
+
+    /// <summary>True if <paramref name="path"/> was taken (or opened) recently enough to be on the list of recent captures.</summary>
+    public bool IsRecent(string path) =>
+        Records().Any(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase) && r.TakenAt >= RecentSince);
 
     /// <summary>Takes a capture off the list (the file stays where it is).</summary>
     public void Close(string path) => SetClosed(path, closed: true);

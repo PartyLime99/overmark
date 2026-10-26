@@ -69,6 +69,7 @@ internal partial class SettingsWindow : Window
         ShowMagnifierBox.IsChecked = settings.ShowMagnifier;
         (settings.RecordFrameRate switch { 15 => Fps15, 60 => Fps60, _ => Fps30 }).IsChecked = true;
         RecordCursorBox.IsChecked = settings.RecordCursor;
+        (settings.RecentDays switch { <= 2 => Recent1, <= 5 => Recent3, <= 10 => Recent7, <= 20 => Recent14, _ => Recent30 }).IsChecked = true;
         SaveFolderBox.Text = settings.SaveFolder ?? "";
         SaveFolderBox.TextChanged += (_, _) => ShowSaveFolderHint();
         BrowseButton.Click += (_, _) => BrowseForFolder(SaveFolderBox, "Where should screenshots be saved?");
@@ -248,6 +249,7 @@ internal partial class SettingsWindow : Window
         _settings.ShowMagnifier = ShowMagnifierBox.IsChecked == true;
         _settings.RecordFrameRate = Fps15.IsChecked == true ? 15 : Fps60.IsChecked == true ? 60 : 30;
         _settings.RecordCursor = RecordCursorBox.IsChecked == true;
+        _settings.RecentDays = Recent3.IsChecked == true ? 3 : Recent7.IsChecked == true ? 7 : Recent14.IsChecked == true ? 14 : Recent30.IsChecked == true ? 30 : 1;
         _settings.SaveFolder = SaveFolderBox.Text.Trim();
         _settings.RecordingFolder = RecordingFolderBox.Text.Trim();
         _settings.FileNamePattern = string.IsNullOrWhiteSpace(PatternBox.Text) ? FileNamer.DefaultPattern : PatternBox.Text;

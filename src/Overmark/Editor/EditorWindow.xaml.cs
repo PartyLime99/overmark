@@ -84,7 +84,7 @@ internal partial class EditorWindow : Window
     private string? _pasted;
     private int _pastes;
 
-    // Today's captures down the left side, with thumbnails kept between refreshes of the list.
+    // Recent captures down the left side, with thumbnails kept between refreshes of the list.
     private readonly CaptureHistory? _history;
     private readonly Action<string>? _switchTo;
     private readonly Action<string>? _closeCapture;
@@ -1470,7 +1470,7 @@ internal partial class EditorWindow : Window
         }
     }
 
-    /// <summary>Whether the list of today's captures is showing (it never shows without a history to list).</summary>
+    /// <summary>Whether the list of recent captures is showing (it never shows without a history to list).</summary>
     public bool ShowRecent
     {
         get => RecentToggle.IsChecked == true;
@@ -1490,7 +1490,7 @@ internal partial class EditorWindow : Window
     }
 
     /// <summary>
-    /// Fills the list with today's captures, newest first, the open one marked. Thumbnails are read in the
+    /// Fills the list with the recent captures, newest first, the open one marked. Thumbnails are read in the
     /// background (small, so it's quick) and kept, so refreshing the list after a new capture only reads the new one.
     /// </summary>
     private void ListRecentCaptures()
@@ -1500,14 +1500,14 @@ internal partial class EditorWindow : Window
             return;
         }
 
-        var records = _history.TakenOn(DateTime.Today);
+        var records = _history.Recent();
         RecentCount.Text = records.Count == 1 ? "1 capture" : $"{records.Count} captures";
         RecentList.Children.Clear();
         if (records.Count == 0)
         {
             RecentList.Children.Add(new TextBlock
             {
-                Text = "Captures you take today show up here.",
+                Text = _history.RecentDays == 1 ? "Captures you take today show up here." : $"Captures from the last {_history.RecentDays} days show up here.",
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x5A, 0x62, 0x6D)),
                 TextWrapping = TextWrapping.Wrap,
@@ -1636,7 +1636,7 @@ internal partial class EditorWindow : Window
         var caption = new DockPanel { Margin = new Thickness(2, 5, 2, 1) };
         var time = new TextBlock
         {
-            Text = record.TakenAt.ToString("t", CultureInfo.CurrentCulture),
+            Text = WhenTaken(record.TakenAt),
             FontSize = 11,
             Foreground = new SolidColorBrush(Color.FromRgb(0x5A, 0x62, 0x6D)),
             VerticalAlignment = VerticalAlignment.Center,
@@ -1655,7 +1655,7 @@ internal partial class EditorWindow : Window
             Style = (Style)FindResource("RecentItem"),
             Content = content,
             Tag = open ? "open" : null,
-            ToolTip = $"{Path.GetFileName(record.Path)}  ·  {record.Width} × {record.Height}" + (record.IsVideo ? "  ·  click to play" : open ? "  ·  open now" : ""),
+            ToolTip = $"{Path.GetFileName(record.Path)}  ·  {record.Width} × {record.Height}  ·  {record.TakenAt.ToString("g", CultureInfo.CurrentCulture)}" + (record.IsVideo ? "  ·  click to play" : open ? "  ·  open now" : ""),
         };
         item.Click += (_, _) => OpenRecent(record);
 
@@ -1816,6 +1816,16 @@ internal partial class EditorWindow : Window
         {
             _copyTarget = [.. _move.SelectedMarks];
         }
+    }
+
+    /// <summary>When a capture in the list was taken: the time today, the day and time this week, or the date before that.</summary>
+    private static string WhenTaken(DateTime taken)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var daysAgo = (DateTime.Today - taken.Date).Days;
+        return daysAgo <= 0 ? taken.ToString("t", culture)
+            : daysAgo < 7 ? taken.ToString("ddd ", culture) + taken.ToString("t", culture)
+            : taken.ToString("d MMM", culture);
     }
 
     private static string KindName(CaptureRecord record) => record.IsVideo

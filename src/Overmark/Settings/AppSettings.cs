@@ -44,6 +44,9 @@ internal sealed class AppSettings
     /// <summary>Whether recordings show the mouse pointer.</summary>
     public bool RecordCursor { get; set; } = true;
 
+    /// <summary>How many days the editor's list of recent captures goes back: 1 (just today), 3, 7, 14 or 30.</summary>
+    public int RecentDays { get; set; } = 1;
+
     /// <summary>Whether an installed Overmark checks GitHub for new versions and installs them on the next restart.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
@@ -123,7 +126,7 @@ internal sealed class EditorSettings
     /// <summary>The colour last picked with the custom colour button, if any.</summary>
     public string? CustomColour { get; set; }
 
-    /// <summary>Whether the list of today's captures is shown down the editor's left side.</summary>
+    /// <summary>Whether the list of recent captures is shown down the editor's left side.</summary>
     public bool ShowRecentCaptures { get; set; } = true;
 }
 

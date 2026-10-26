@@ -439,6 +439,28 @@
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <StackPanel Style="{StaticResource HeadingRow}">
+                            <Path Style="{StaticResource Icon}" Data="M2,3 H6.5 V15 H2 Z M9,3 H16 V15 H9 Z" />
+                            <TextBlock Style="{StaticResource Heading}" Text="Editor" />
+                        </StackPanel>
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Label}" Text="Recent shows" Margin="0,0,16,0" />
+                            <Border Background="#F0F2F5" CornerRadius="11" Padding="3" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="Recent1" GroupName="RecentDays" Style="{StaticResource Segment}" Content="Today" />
+                                    <RadioButton x:Name="Recent3" GroupName="RecentDays" Style="{StaticResource Segment}" Content="3 days" />
+                                    <RadioButton x:Name="Recent7" GroupName="RecentDays" Style="{StaticResource Segment}" Content="Week" />
+                                    <RadioButton x:Name="Recent14" GroupName="RecentDays" Style="{StaticResource Segment}" Content="2 weeks" />
+                                    <RadioButton x:Name="Recent30" GroupName="RecentDays" Style="{StaticResource Segment}" Content="Month" />
+                                </StackPanel>
+                            </Border>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Hint}" Text="How far back the list of recent captures down the editor's left side goes. A week is today and the 6 days before; a month is 30 days." Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <StackPanel Style="{StaticResource HeadingRow}">
                             <Path Style="{StaticResource Icon}" Data="M2,3 H16 V13 H2 Z M6.5,16 H11.5 M9,13 V16" />
                             <TextBlock Style="{StaticResource Heading}" Text="Windows" />
                         </StackPanel>
