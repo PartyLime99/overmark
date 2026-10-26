@@ -25,6 +25,7 @@ internal sealed class OvermarkHost : IDisposable
     private readonly PinBoard _pins = new();
     private readonly CaptureHistory _history = new(AppInfo.HistoryFile);
     private readonly RecordingController _recordings;
+    private readonly Updater _updater;
     private readonly Action _quit;
     private readonly FileSystemWatcher _settingsWatcher;
     private readonly DispatcherTimer _reloadTimer;
@@ -52,7 +53,7 @@ internal sealed class OvermarkHost : IDisposable
         _hotkeys = new HotkeyService(dispatcher);
         _hotkeys.Triggered += Run;
         ApplyHotkeys();
-        _ = new Updater(() => _settings, _tray, dispatcher);
+        _updater = new Updater(() => _settings, (title, text) => _tray.Notify(title, text), dispatcher);
 
         // Pick up hand edits to settings.json without a restart. Editors often write a file in several steps,
         // so wait for a short quiet spell before reloading.
@@ -155,7 +156,7 @@ internal sealed class OvermarkHost : IDisposable
             return;
         }
 
-        var window = new SettingsWindow(SettingsStore.Copy(_settings), _hotkeys, ApplyNewSettings, OpenSettingsFile);
+        var window = new SettingsWindow(SettingsStore.Copy(_settings), _hotkeys, ApplyNewSettings, OpenSettingsFile, _updater, InstallUpdate);
         window.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow = window;
         window.Show();
@@ -206,14 +207,33 @@ internal sealed class OvermarkHost : IDisposable
     // A recording in progress is finished and saved before quitting.
     private async void Quit()
     {
+        if (await CloseEverythingAsync())
+        {
+            _quit();
+        }
+    }
+
+    // Quits and lets Velopack install the downloaded update, then start Overmark again.
+    private async void InstallUpdate()
+    {
+        if (await CloseEverythingAsync())
+        {
+            _updater.InstallOnExit();
+            _quit();
+        }
+    }
+
+    /// <summary>False when an editor with unsaved changes stays open.</summary>
+    private async Task<bool> CloseEverythingAsync()
+    {
         if (!_editors.CloseAll())
         {
-            return;
+            return false;
         }
 
         _pins.Close();
         await _recordings.StopAsync(keep: true);
-        _quit();
+        return true;
     }
 
     private void ApplyHotkeys()

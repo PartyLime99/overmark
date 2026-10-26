@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Overmark.Capture;
 using Overmark.Editor;
 using Overmark.Pinning;
@@ -74,7 +75,8 @@ public class UiSnapshotTests
             var narrowPin = new PinWindow(SampleCapture(90, 90), null, null);
             Save((FrameworkElement)narrowPin.Content, new Size(double.PositiveInfinity, double.PositiveInfinity), "pin-small.png");
 
-            var settings = new SettingsWindow(new AppSettings(), new NoRecorder(), _ => { }, () => { });
+            var settings = new SettingsWindow(
+                new AppSettings(), new NoRecorder(), _ => { }, () => { }, new Updater(() => new AppSettings(), (_, _) => { }, Dispatcher.CurrentDispatcher), () => { });
             Save((FrameworkElement)settings.Content, new Size(settings.Width, double.PositiveInfinity), "settings.png");
         });
     }

@@ -445,6 +445,13 @@
                         <CheckBox x:Name="StartWithWindowsBox" Content="Start Overmark when I sign in to Windows" Margin="0" />
                         <CheckBox x:Name="CheckForUpdatesBox" Content="Check for updates automatically" />
                         <DockPanel Margin="0,12,0,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <Button x:Name="InstallUpdateButton" Style="{StaticResource Primary}" Content="Restart to update" Visibility="Collapsed" Margin="0,0,8,0" />
+                                <Button x:Name="CheckUpdatesButton" Style="{StaticResource Action}" Content="Check for updates" />
+                            </StackPanel>
+                            <TextBlock x:Name="UpdateStatus" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <DockPanel Margin="0,12,0,0">
                             <Button x:Name="WindowsSettingButton" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="Open Windows setting" Margin="12,0,0,0"
                                     VerticalAlignment="Center" />
                             <TextBlock x:Name="PrintScreenStatus" Style="{StaticResource Label}" TextWrapping="Wrap" />

@@ -20,6 +20,7 @@ internal partial class SettingsWindow : Window
     private readonly IHotkeyRecorder _hotkeys;
     private readonly Action<AppSettings> _save;
     private readonly Dictionary<HotkeyAction, Button> _hotkeyBoxes;
+    private readonly Updater _updater;
 
     // Recording stops on its own after this long, so the keyboard can never stay captured.
     private readonly DispatcherTimer _recordingTimeout = new() { Interval = TimeSpan.FromSeconds(10) };
@@ -28,13 +29,14 @@ internal partial class SettingsWindow : Window
     // True when the key being recorded is added to the action's hotkeys rather than replacing them.
     private bool _recordingExtra;
 
-    public SettingsWindow(AppSettings settings, IHotkeyRecorder hotkeys, Action<AppSettings> save, Action openSettingsFile)
+    public SettingsWindow(AppSettings settings, IHotkeyRecorder hotkeys, Action<AppSettings> save, Action openSettingsFile, Updater updater, Action installUpdate)
     {
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height;
         _settings = settings;
         _hotkeys = hotkeys;
         _save = save;
+        _updater = updater;
         _hotkeyBoxes = new()
         {
             [HotkeyAction.RegionCapture] = RegionCaptureBox,
@@ -79,6 +81,14 @@ internal partial class SettingsWindow : Window
         PopupSlider.ValueChanged += (_, _) => ShowPopupText();
         StartWithWindowsBox.IsChecked = StartWithWindows.IsEnabled();
         CheckForUpdatesBox.IsChecked = settings.CheckForUpdates;
+        CheckUpdatesButton.Click += async (_, _) => await updater.CheckNowAsync();
+        InstallUpdateButton.Click += (_, _) =>
+        {
+            Close();
+            installUpdate();
+        };
+        updater.StateChanged += ShowUpdateStatus;
+        Closed += (_, _) => updater.StateChanged -= ShowUpdateStatus;
         WindowsSettingButton.Click += (_, _) => SnippingKeySetting.OpenWindowsSetting();
         Activated += (_, _) => ShowPrintScreenStatus(); // refreshed after a visit to Windows Settings
         VersionRun.Text = $"Overmark {AppInfo.Version}";
@@ -91,6 +101,7 @@ internal partial class SettingsWindow : Window
         ShowPatternExample();
         ShowPopupText();
         ShowPrintScreenStatus();
+        ShowUpdateStatus();
     }
 
     private void StartRecording(HotkeyAction action, bool extra)
@@ -209,6 +220,23 @@ internal partial class SettingsWindow : Window
             ? "Windows is set to open Snipping Tool with Print Screen. Turn that off so the key goes to Overmark."
             : "Windows' own Print Screen shortcut is off, so the key goes to Overmark.";
         WindowsSettingButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowUpdateStatus()
+    {
+        var state = _updater.State;
+        UpdateStatus.Text = state switch
+        {
+            UpdateState.Checking => "Checking for updates…",
+            UpdateState.UpToDate => "Overmark is up to date.",
+            UpdateState.Ready => $"Version {_updater.ReadyVersion} is ready. It installs next time Overmark starts, or restart now.",
+            UpdateState.Failed => "Couldn't check for updates. Check your connection and try again.",
+            UpdateState.NotInstalled => "Only an installed copy of Overmark can update itself.",
+            _ => $"You have Overmark {AppInfo.Version}.",
+        };
+        CheckUpdatesButton.IsEnabled = state is not (UpdateState.Checking or UpdateState.NotInstalled);
+        CheckUpdatesButton.Visibility = state == UpdateState.Ready ? Visibility.Collapsed : Visibility.Visible;
+        InstallUpdateButton.Visibility = state == UpdateState.Ready ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Save()
