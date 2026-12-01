@@ -8,7 +8,8 @@ namespace Overmark.Editor;
 /// Makes a capture's white background see-through, e.g. to lift a CAD model off its white background. Usually only pure
 /// white that touches the edges goes, so white inside the picture (labels, enclosed areas) stays; it can take all pure
 /// white instead, holes and all. The pixels right next to it are softened: anti-aliased edges are part white, and would
-/// otherwise leave a white fringe on a dark background.
+/// otherwise leave a white fringe on a dark background. Any other colour can go the same way: everywhere, or just the
+/// patch of it around a spot the user picked.
 /// </summary>
 internal static class Transparency
 {
@@ -17,10 +18,18 @@ internal static class Transparency
     /// the image) made see-through, or null if no white touches the area's edges. With <paramref name="everywhere"/>,
     /// all pure white in the area goes, not just the background, and it's null only if there's none.
     /// </summary>
-    public static BitmapSource? RemoveWhite(BitmapSource image, Int32Rect area, bool everywhere = false)
+    public static BitmapSource? RemoveWhite(BitmapSource image, Int32Rect area, bool everywhere = false) =>
+        RemoveColour(image, area, Colors.White, everywhere);
+
+    /// <summary>
+    /// Like <see cref="RemoveWhite(BitmapSource, Int32Rect, bool)"/>, for any (opaque) <paramref name="colour"/>. With
+    /// <paramref name="from"/>, only the patch of that colour joined to that pixel goes, rather than what touches the
+    /// edges; <paramref name="everywhere"/> overrides both.
+    /// </summary>
+    public static BitmapSource? RemoveColour(BitmapSource image, Int32Rect area, Color colour, bool everywhere = false, (int X, int Y)? from = null)
     {
         var (pixels, stride) = Bgra32(image);
-        if (RemoveWhite(pixels, image.PixelWidth, image.PixelHeight, area, everywhere) == 0)
+        if (RemoveColour(pixels, image.PixelWidth, image.PixelHeight, area, colour, everywhere, from) == 0)
         {
             return null;
         }
@@ -34,8 +43,18 @@ internal static class Transparency
     /// The work behind <see cref="RemoveWhite(BitmapSource, Int32Rect, bool)"/>, in place on Bgra32 pixels (alpha not
     /// premultiplied). Returns how many white pixels it made see-through; if none, nothing is changed.
     /// </summary>
-    public static int RemoveWhite(byte[] pixels, int width, int height, Int32Rect area, bool everywhere = false)
+    public static int RemoveWhite(byte[] pixels, int width, int height, Int32Rect area, bool everywhere = false) =>
+        RemoveColour(pixels, width, height, area, Colors.White, everywhere);
+
+    /// <summary>
+    /// The work behind <see cref="RemoveColour(BitmapSource, Int32Rect, Color, bool, ValueTuple{int, int}?)"/>, in place
+    /// on Bgra32 pixels (alpha not premultiplied). Returns how many pixels of the colour it made see-through; if none,
+    /// nothing is changed.
+    /// </summary>
+    public static int RemoveColour(
+        byte[] pixels, int width, int height, Int32Rect area, Color colour, bool everywhere = false, (int X, int Y)? from = null)
     {
+        var (keyB, keyG, keyR) = (colour.B, colour.G, colour.R);
         var left = area.X;
         var top = area.Y;
         var right = area.X + area.Width - 1;
@@ -45,22 +64,33 @@ internal static class Transparency
         var head = 0;
         var tail = 0;
 
-        for (var x = left; x <= right; x++)
+        if (from is { } spot && !everywhere)
         {
-            Reach(x, top);
-            Reach(x, bottom);
-        }
-
-        for (var y = top; y <= bottom; y++)
-        {
-            Reach(left, y);
-            Reach(right, y);
-            if (everywhere)
+            // Just the patch the user picked.
+            if (spot.X >= left && spot.X <= right && spot.Y >= top && spot.Y <= bottom)
             {
-                // Every white pixel is a start, so the flood has nowhere left to go: it just clears them.
-                for (var x = left + 1; x < right; x++)
+                Reach(spot.X, spot.Y);
+            }
+        }
+        else
+        {
+            for (var x = left; x <= right; x++)
+            {
+                Reach(x, top);
+                Reach(x, bottom);
+            }
+
+            for (var y = top; y <= bottom; y++)
+            {
+                Reach(left, y);
+                Reach(right, y);
+                if (everywhere)
                 {
-                    Reach(x, y);
+                    // Every pixel of the colour is a start, so the flood has nowhere left to go: it just clears them.
+                    for (var x = left + 1; x < right; x++)
+                    {
+                        Reach(x, y);
+                    }
                 }
             }
         }
@@ -72,7 +102,7 @@ internal static class Transparency
             var i = queue[head++];
             if (pixels[i * 4 + 3] != 0)
             {
-                pixels[i * 4 + 3] = 0; // it keeps its white, for anything that ignores transparency
+                pixels[i * 4 + 3] = 0; // it keeps its colour, for anything that ignores transparency
                 cleared++;
             }
 
@@ -104,9 +134,10 @@ internal static class Transparency
             return 0;
         }
 
-        // The fringe: solid pixels touching the background, even at a corner. Each is taken as the darkest colour that,
-        // blended with white, gives the pixel, at the opacity that takes: the same on white as before, without the white
-        // on anything else.
+        // The fringe: solid pixels touching the background, even at a corner. Each is taken as the colour that, blended
+        // with the removed colour, gives the pixel at the least opacity it can: the same on that colour as before,
+        // without it on anything else.
+        byte[] key = [keyB, keyG, keyR];
         for (var y = top; y <= bottom; y++)
         {
             for (var x = left; x <= right; x++)
@@ -114,11 +145,20 @@ internal static class Transparency
                 var p = (y * width + x) * 4;
                 if (!background[y * width + x] && pixels[p + 3] == 255 && TouchesBackground(x, y))
                 {
-                    var least = Math.Min(pixels[p], Math.Min(pixels[p + 1], pixels[p + 2]));
-                    var alpha = 255 - least;
+                    // How far each channel is from the key, as a share of how far it could go that way.
+                    var share = 0.0;
                     for (var c = 0; c < 3; c++)
                     {
-                        pixels[p + c] = alpha == 0 ? (byte)255 : (byte)Math.Round((pixels[p + c] - least) * 255.0 / alpha);
+                        var (value, k) = (pixels[p + c], key[c]);
+                        share = Math.Max(share, value > k ? (value - k) / (255.0 - k) : value < k ? (k - value) / (double)k : 0);
+                    }
+
+                    var alpha = (int)Math.Round(share * 255);
+                    for (var c = 0; c < 3; c++)
+                    {
+                        pixels[p + c] = alpha == 0
+                            ? key[c]
+                            : (byte)Math.Clamp(Math.Round(key[c] + (pixels[p + c] - key[c]) * 255.0 / alpha), 0, 255);
                     }
 
                     pixels[p + 3] = (byte)alpha;
@@ -134,7 +174,7 @@ internal static class Transparency
         {
             var i = y * width + x;
             var p = i * 4;
-            if (!background[i] && (pixels[p + 3] == 0 || (pixels[p] == 255 && pixels[p + 1] == 255 && pixels[p + 2] == 255 && pixels[p + 3] == 255)))
+            if (!background[i] && (pixels[p + 3] == 0 || (pixels[p] == keyB && pixels[p + 1] == keyG && pixels[p + 2] == keyR && pixels[p + 3] == 255)))
             {
                 background[i] = true;
                 queue[tail++] = i;

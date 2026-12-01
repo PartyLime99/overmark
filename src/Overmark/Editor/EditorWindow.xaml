@@ -904,16 +904,16 @@
                         <RadioButton x:Name="FreehandTool" Style="{StaticResource DockTool}" ToolTip="Freehand (P)">
                             <Path Style="{StaticResource Icon}" Data="M3,13 C5,5 8,15 10,9 C11,6 13,5 15,4" />
                         </RadioButton>
-                        <ToggleButton x:Name="LinesGroup" Style="{StaticResource GroupTool}" ToolTip="Line (L), Arrow (A) and Curve (C). Click again to pick another.">
+                        <ToggleButton x:Name="LinesGroup" Style="{StaticResource GroupTool}">
                             <Path x:Name="LinesIcon" Style="{StaticResource Icon}" Data="M3,15 L14,4 M8,4 L14,4 L14,10" />
                         </ToggleButton>
-                        <ToggleButton x:Name="ShapesGroup" Style="{StaticResource GroupTool}" ToolTip="Rectangle (R) and Circle (O). Click again to pick the other.">
+                        <ToggleButton x:Name="ShapesGroup" Style="{StaticResource GroupTool}">
                             <Path x:Name="ShapesIcon" Style="{StaticResource Icon}" Data="M3,4 H15 V14 H3 Z" />
                         </ToggleButton>
                         <RadioButton x:Name="HighlighterTool" Style="{StaticResource DockTool}" ToolTip="Highlighter (H). Hold Shift for a straight line.">
                             <Path Style="{StaticResource Icon}" Data="M2,9 H16" StrokeThickness="6" Opacity="0.6" StrokeStartLineCap="Flat" StrokeEndLineCap="Flat" />
                         </RadioButton>
-                        <ToggleButton x:Name="RedactGroup" Style="{StaticResource GroupTool}" ToolTip="Redact: Solid box (M) and Pixelate (Shift+M), to hide names, email addresses or figures. Click again to pick the other.">
+                        <ToggleButton x:Name="RedactGroup" Style="{StaticResource GroupTool}">
                             <Grid>
                                 <ContentControl x:Name="RedactSolidIcon" Template="{StaticResource SolidBoxIcon}" Focusable="False" />
                                 <ContentControl x:Name="RedactPixelateIcon" Template="{StaticResource PixelateIcon}" Focusable="False" Visibility="Collapsed" />
@@ -931,8 +931,7 @@
                         <RadioButton x:Name="CropTool" Style="{StaticResource DockTool}" ToolTip="Crop (X). Drag a box, then press Enter.">
                             <Path Style="{StaticResource Icon}" Data="M5,1.5 V13 H16.5 M1.5,5 H13 V16.5" />
                         </RadioButton>
-                        <Button x:Name="RemoveWhiteButton" Style="{StaticResource DockButton}" Tag="{x:Static Visibility.Visible}"
-                                ToolTip="Remove white, making it see-through: the background (B), or all pure white (Shift+B). Click to pick.">
+                        <Button x:Name="RemoveWhiteButton" Style="{StaticResource DockButton}" Tag="{x:Static Visibility.Visible}">
                             <ContentControl Template="{StaticResource AllWhiteIcon}" Focusable="False" />
                         </Button>
                     </StackPanel>
@@ -1010,7 +1009,7 @@
             </Border>
 
             <!-- Flyouts for the dock's grouped tools. -->
-            <Popup x:Name="LinesFlyout" PlacementTarget="{Binding ElementName=LinesGroup}" Placement="Custom" AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
+            <Popup x:Name="LinesFlyout" PlacementTarget="{Binding ElementName=LinesGroup}" Placement="Custom" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
                 <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
                     <StackPanel>
                         <RadioButton x:Name="LineTool" Style="{StaticResource FlyoutTool}" ToolTip="Line (L). Hold Shift for straight angles.">
@@ -1038,7 +1037,7 @@
                 </Border>
             </Popup>
 
-            <Popup x:Name="ShapesFlyout" PlacementTarget="{Binding ElementName=ShapesGroup}" Placement="Custom" AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
+            <Popup x:Name="ShapesFlyout" PlacementTarget="{Binding ElementName=ShapesGroup}" Placement="Custom" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
                 <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
                     <StackPanel>
                         <RadioButton x:Name="RectangleTool" Style="{StaticResource FlyoutTool}" ToolTip="Rectangle (R). Hold Shift for a square.">
@@ -1059,7 +1058,7 @@
                 </Border>
             </Popup>
 
-            <Popup x:Name="RedactFlyout" PlacementTarget="{Binding ElementName=RedactGroup}" Placement="Custom" AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
+            <Popup x:Name="RedactFlyout" PlacementTarget="{Binding ElementName=RedactGroup}" Placement="Custom" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
                 <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
                     <StackPanel>
                         <RadioButton x:Name="RedactTool" Style="{StaticResource FlyoutTool}" ToolTip="Solid box (M). Drag a box over names, email addresses or figures to cover them in the pen's colour. Hold Shift for a square.">
@@ -1084,7 +1083,7 @@
                 </Border>
             </Popup>
 
-            <Popup x:Name="RemoveWhiteFlyout" PlacementTarget="{Binding ElementName=RemoveWhiteButton}" Placement="Custom" AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
+            <Popup x:Name="RemoveWhiteFlyout" PlacementTarget="{Binding ElementName=RemoveWhiteButton}" Placement="Custom" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
                 <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
                     <StackPanel>
                         <Button x:Name="RemoveBackgroundButton" Style="{StaticResource FlyoutAction}" ToolTip="Remove the white background (B). Pure white touching the edges becomes see-through, and the edges next to it are softened so they don't leave a white fringe. White inside the picture and your marks stay.">
@@ -1103,6 +1102,15 @@
                                     <ContentControl Template="{StaticResource AllWhiteIcon}" Focusable="False" />
                                 </Viewbox>
                                 <TextBlock Style="{StaticResource FlyoutName}" Text="All white" />
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="RemoveColourButton" Style="{StaticResource FlyoutAction}" ToolTip="Remove a colour (I), for a background that isn't white. Then click the colour on the picture: the patch of it you click becomes see-through, or with Shift held, that colour everywhere. The edges next to it are softened. Esc cancels.">
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="I" />
+                                <Viewbox Width="16" Height="16">
+                                    <Path Style="{StaticResource Icon}" Data="M9.5,3.5 L14.5,8.5 M12,4 L13.5,2.5 C14.3,1.7 16.3,3.7 15.5,4.5 L14,6 M11,6 L4.5,12.5 L3,15 L5.5,13.5 L12,7" />
+                                </Viewbox>
+                                <TextBlock Style="{StaticResource FlyoutName}" Text="Pick a colour" />
                             </DockPanel>
                         </Button>
                     </StackPanel>

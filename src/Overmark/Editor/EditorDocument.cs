@@ -250,9 +250,16 @@ internal sealed class EditorDocument
     /// with <paramref name="everywhere"/> all its pure white. Marks stay as they are. Returns false if there was no
     /// white to remove.
     /// </summary>
-    public bool RemoveWhiteBackground(bool everywhere = false)
+    public bool RemoveWhiteBackground(bool everywhere = false) => RemoveColour(Colors.White, everywhere);
+
+    /// <summary>
+    /// Makes <paramref name="colour"/> see-through in the kept part (see <see cref="Transparency"/>), as one undo step:
+    /// where it touches the edges, everywhere, or (with <paramref name="from"/>) the patch of it joined to that pixel.
+    /// Marks stay as they are. Returns false if there was none to remove.
+    /// </summary>
+    public bool RemoveColour(Color colour, bool everywhere = false, (int X, int Y)? from = null)
     {
-        if (Transparency.RemoveWhite(Image, Crop, everywhere) is not { } cleared)
+        if (Transparency.RemoveColour(Image, Crop, colour, everywhere, from) is not { } cleared)
         {
             return false;
         }
