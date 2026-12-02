@@ -217,7 +217,11 @@ internal partial class EditorWindow : Window
         DrawingLayer.MouseLeftButtonDown += OnPointerDown;
         DrawingLayer.MouseMove += OnPointerMove;
         DrawingLayer.MouseLeftButtonUp += OnPointerUp;
-        DrawingLayer.MouseLeave += (_, _) => DrawingLayer.EraserAt = null;
+        DrawingLayer.MouseLeave += (_, _) =>
+        {
+            DrawingLayer.EraserAt = null;
+            Loupe.Hide();
+        };
         Scroller.PreviewMouseWheel += OnMouseWheel;
         PreviewKeyDown += OnKeyDown;
         PreviewKeyUp += (_, e) =>
@@ -369,12 +373,7 @@ internal partial class EditorWindow : Window
     }
 
     /// <summary>Pops the flyout up centred above its dock button, and when the mouse rests on the button.</summary>
-    private void PlaceAboveDock(UIElement button, Popup flyout)
-    {
-        flyout.CustomPopupPlacementCallback = (popup, target, _) =>
-            [new CustomPopupPlacement(new Point((target.Width - popup.Width) / 2, -popup.Height + 4), PopupPrimaryAxis.Horizontal)];
-        _flyouts.Add(button, flyout);
-    }
+    private void PlaceAboveDock(FrameworkElement button, Popup flyout) => _flyouts.Add(button, flyout);
 
     /// <summary>Marks the selected tool in the dock and flyouts, and shows each group's current (or last) tool.</summary>
     private void ShowToolButtons()
@@ -517,6 +516,7 @@ internal partial class EditorWindow : Window
     private void SelectTool(ToolKind tool)
     {
         _pickingColour = false;
+        Loupe.End();
         _tools.Tool = tool;
         ArrowheadToggle.Visibility = tool == ToolKind.Curve ? Visibility.Visible : Visibility.Collapsed;
         TextBoxToggle.Visibility = tool == ToolKind.Text ? Visibility.Visible : Visibility.Collapsed;
@@ -825,7 +825,8 @@ internal partial class EditorWindow : Window
     {
         if (_pickingColour)
         {
-            return; // just the pointer, until the click
+            ShowLoupe(e.GetPosition(DrawingLayer));
+            return;
         }
 
         var point = e.GetPosition(DrawingLayer);
@@ -1221,14 +1222,34 @@ internal partial class EditorWindow : Window
         CloseFlyouts();
         _tools.Finish();
         _pickingColour = true;
-        DrawingLayer.Cursor = Cursors.Hand;
+        DrawingLayer.Cursor = Cursors.Cross;
         DrawingLayer.EraserAt = null;
         ToolNameText.Text = "Remove a colour";
         HintText.Text = "click it on the picture; hold Shift to take it everywhere. Esc cancels";
+        Loupe.Begin(_document.Image, (_document.Crop.X, _document.Crop.Y));
+        if (DrawingLayer.IsMouseOver)
+        {
+            ShowLoupe(Mouse.GetPosition(DrawingLayer));
+        }
     }
 
     /// <summary>Back to the tool that was picked, as it was.</summary>
     private void StopPickingColour() => SelectTool(_tools.Tool);
+
+    /// <summary>The magnifier over the picture's pixel at <paramref name="point"/> (on the drawing layer), or none off the picture.</summary>
+    private void ShowLoupe(Point point)
+    {
+        var x = (int)Math.Floor(point.X);
+        var y = (int)Math.Floor(point.Y);
+        var crop = _document.Crop;
+        if (x < crop.X || y < crop.Y || x >= crop.X + crop.Width || y >= crop.Y + crop.Height)
+        {
+            Loupe.Hide();
+            return;
+        }
+
+        Loupe.Show(DrawingLayer.TranslatePoint(point, Loupe), (x, y));
+    }
 
     /// <summary>
     /// Makes the colour of the picture at <paramref name="point"/> (marks aside) see-through: the patch of it joined to

@@ -2,59 +2,57 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Overmark.Platform;
 
 namespace Overmark.Editor;
 
 /// <summary>
-/// Pops a dock button's flyout up when the mouse rests on the button, so another tool in its group is one move away,
-/// and puts it away once the mouse has left both the button and the flyout. Moving from one button to the next while a
-/// flyout is up swaps straight to the next one's.
+/// Pops a dock button's flyout up above it when the mouse rests on the button, so another tool in its group is one move
+/// away, and puts it away once the mouse has left both the button and the flyout. Moving from one button to the next
+/// while a flyout is up swaps straight to the next one's.
 /// </summary>
-/// <remarks>The flyouts stay open by themselves (StaysOpen), so the mouse isn't captured while one is up.</remarks>
+/// <remarks>
+/// The flyouts stay open by themselves (StaysOpen), so the mouse isn't captured while one is up. Whether the mouse is
+/// on a button or its flyout comes from where the pointer is, not from mouse-over events: a flyout's window (with its
+/// shadow) appearing near the pointer would otherwise read as the mouse leaving the button, and it would flicker.
+/// </remarks>
 internal sealed class HoverFlyouts
 {
     // Long enough that sweeping the mouse along the dock doesn't flash every flyout; short enough to feel immediate.
     private static readonly TimeSpan OpenAfter = TimeSpan.FromMilliseconds(120);
 
-    // Covers the gap between a button and its flyout, and a wobble off the edge.
-    private static readonly TimeSpan CloseAfter = TimeSpan.FromMilliseconds(350);
+    // Covers a wobble off the edge.
+    private static readonly TimeSpan CloseAfter = TimeSpan.FromMilliseconds(300);
 
-    private readonly List<(UIElement Button, Popup Flyout)> _flyouts = [];
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
-    private (UIElement Button, Popup Flyout, DateTime Since)? _waiting;
+    private readonly List<(FrameworkElement Button, Popup Flyout)> _flyouts = [];
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private (FrameworkElement Button, Popup Flyout, DateTime Since)? _waiting;
     private DateTime? _awaySince;
 
     public HoverFlyouts() => _timer.Tick += (_, _) => Tick();
 
-    public void Add(UIElement button, Popup flyout)
+    public bool AnyOpen => _flyouts.Any(f => f.Flyout.IsOpen);
+
+    /// <summary>Makes <paramref name="flyout"/> pop up centred above <paramref name="button"/>, when the mouse rests on it.</summary>
+    public void Add(FrameworkElement button, Popup flyout)
     {
+        flyout.PlacementTarget = button;
+        flyout.Placement = PlacementMode.Top;
         _flyouts.Add((button, flyout));
         button.MouseEnter += (_, _) =>
         {
-            if (flyout.IsOpen)
+            if (flyout.IsOpen || Mouse.LeftButton == MouseButtonState.Pressed)
             {
                 return;
             }
 
-            if (_flyouts.Any(f => f.Flyout.IsOpen))
+            if (AnyOpen)
             {
                 Open(flyout);
                 return;
             }
 
             _waiting = (button, flyout, DateTime.UtcNow);
-            _timer.Start();
-        };
-        button.MouseLeave += (_, _) =>
-        {
-            if (_waiting?.Flyout == flyout)
-            {
-                _waiting = null;
-            }
-        };
-        flyout.Opened += (_, _) =>
-        {
-            _awaySince = null;
             _timer.Start();
         };
     }
@@ -68,7 +66,18 @@ internal sealed class HoverFlyouts
             other.IsOpen = false;
         }
 
+        if (flyout.IsOpen)
+        {
+            return;
+        }
+
+        // Centred over the button: Top lines up the left edges, so shift by half the difference in width.
+        var button = (FrameworkElement)flyout.PlacementTarget;
+        flyout.Child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        flyout.HorizontalOffset = (button.ActualWidth - flyout.Child.DesiredSize.Width) / 2;
         flyout.IsOpen = true;
+        _awaySince = null;
+        _timer.Start();
     }
 
     public void CloseAll()
@@ -80,15 +89,13 @@ internal sealed class HoverFlyouts
         }
     }
 
-    public bool AnyOpen => _flyouts.Any(f => f.Flyout.IsOpen);
-
     private void Tick()
     {
         var now = DateTime.UtcNow;
         if (_waiting is { } waiting && now - waiting.Since >= OpenAfter)
         {
             _waiting = null;
-            if (waiting.Button.IsMouseOver && waiting.Button.IsEnabled && Mouse.LeftButton == MouseButtonState.Released)
+            if (waiting.Button.IsEnabled && Mouse.LeftButton == MouseButtonState.Released && Contains(ScreenBounds(waiting.Button)))
             {
                 Open(waiting.Flyout);
             }
@@ -106,7 +113,7 @@ internal sealed class HoverFlyouts
             return;
         }
 
-        if (open.Button.IsMouseOver || open.Flyout.Child?.IsMouseOver == true)
+        if (IsOverEither(open.Button, open.Flyout))
         {
             _awaySince = null;
         }
@@ -119,5 +126,39 @@ internal sealed class HoverFlyouts
             _awaySince = null;
             open.Flyout.IsOpen = false;
         }
+    }
+
+    /// <summary>
+    /// Whether the pointer is on the button, on the flyout's card, or in between: the box round both, so crossing the
+    /// gap between them doesn't count as leaving.
+    /// </summary>
+    private static bool IsOverEither(FrameworkElement button, Popup flyout)
+    {
+        var buttonBounds = ScreenBounds(button);
+        // The card's own bounds leave out the margin round it that the popup keeps for its shadow.
+        if (flyout.Child is not FrameworkElement card || PresentationSource.FromVisual(card) is null)
+        {
+            return Contains(buttonBounds);
+        }
+
+        var bounds = ScreenBounds(card);
+        bounds.Union(buttonBounds);
+        return Contains(bounds);
+    }
+
+    private static Rect ScreenBounds(FrameworkElement element)
+    {
+        if (PresentationSource.FromVisual(element) is null)
+        {
+            return Rect.Empty;
+        }
+
+        return new Rect(element.PointToScreen(new Point(0, 0)), element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight)));
+    }
+
+    private static bool Contains(Rect bounds)
+    {
+        var pointer = Pointer.Position;
+        return !bounds.IsEmpty && bounds.Contains(new Point(pointer.X, pointer.Y));
     }
 }
