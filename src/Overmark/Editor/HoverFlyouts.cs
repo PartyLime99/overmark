@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Overmark.Platform;
 
@@ -38,6 +39,7 @@ internal sealed class HoverFlyouts
     {
         flyout.PlacementTarget = button;
         flyout.Placement = PlacementMode.Top;
+        flyout.Opened += (_, _) => flyout.Dispatcher.BeginInvoke(() => Centre(flyout, button), DispatcherPriority.Loaded);
         _flyouts.Add((button, flyout));
         button.MouseEnter += (_, _) =>
         {
@@ -71,10 +73,13 @@ internal sealed class HoverFlyouts
             return;
         }
 
-        // Centred over the button: Top lines up the left edges, so shift by half the difference in width.
+        // Centred over the button. Top lines up the left edges, or the right edges where Windows drops menus to the left
+        // (the "right-handed" setting, common on touch screens), so shift by half the difference in width one way or the
+        // other. Centre puts right anything this gets wrong once it's up.
         var button = (FrameworkElement)flyout.PlacementTarget;
         flyout.Child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        flyout.HorizontalOffset = (button.ActualWidth - flyout.Child.DesiredSize.Width) / 2;
+        var half = (button.ActualWidth - flyout.Child.DesiredSize.Width) / 2;
+        flyout.HorizontalOffset = SystemParameters.MenuDropAlignment ? -half : half;
         flyout.IsOpen = true;
         _awaySince = null;
         _timer.Start();
@@ -125,6 +130,29 @@ internal sealed class HoverFlyouts
         {
             _awaySince = null;
             open.Flyout.IsOpen = false;
+        }
+    }
+
+    /// <summary>Moves the open flyout sideways so its card's middle is over the button's.</summary>
+    private static void Centre(Popup flyout, FrameworkElement button)
+    {
+        if (!flyout.IsOpen || flyout.Child is not FrameworkElement card || PresentationSource.FromVisual(card) is null)
+        {
+            return;
+        }
+
+        var cardBounds = ScreenBounds(card);
+        var buttonBounds = ScreenBounds(button);
+        if (cardBounds.IsEmpty || buttonBounds.IsEmpty)
+        {
+            return;
+        }
+
+        // Screen pixels to the button's DIPs.
+        var shift = (buttonBounds.Left + buttonBounds.Width / 2 - (cardBounds.Left + cardBounds.Width / 2)) / VisualTreeHelper.GetDpi(button).DpiScaleX;
+        if (Math.Abs(shift) >= 1)
+        {
+            flyout.HorizontalOffset += shift;
         }
     }
 
