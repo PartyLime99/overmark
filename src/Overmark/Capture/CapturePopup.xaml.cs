@@ -120,6 +120,9 @@ internal partial class CapturePopup : Window
             // A tool window that never activates: clicking it doesn't take focus from the app the user is in.
             var handle = new WindowInteropHelper(this).Handle;
             SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+
+            // Left out of screenshots: the next capture, taken while it's still up, shouldn't have it in the corner.
+            SetWindowDisplayAffinity(handle, WDA_EXCLUDEFROMCAPTURE);
         };
         Loaded += (_, _) =>
         {

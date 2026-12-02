@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Overmark.Editor;
 
 namespace Overmark.Tests;
@@ -102,6 +103,80 @@ public class TransparencyTests
 
         Assert.Equal(0, Transparency.RemoveWhite(pixels, 4, 4, All(4, 4), everywhere: true));
         Assert.Equal(before, pixels);
+    }
+
+    /// <summary>A grey picture with a black ring (1 to 5) in it, grey inside too.</summary>
+    private static byte[] GreyWithRing()
+    {
+        var pixels = White(7, 7);
+        for (var y = 0; y < 7; y++)
+        {
+            for (var x = 0; x < 7; x++)
+            {
+                var ring = x is >= 1 and <= 5 && y is >= 1 and <= 5 && (x is 1 or 5 || y is 1 or 5);
+                var shade = ring ? (byte)0 : (byte)100;
+                Set(pixels, 7, x, y, shade, shade, shade);
+            }
+        }
+
+        return pixels;
+    }
+
+    private static readonly Color Grey = Color.FromRgb(100, 100, 100);
+
+    [Fact]
+    public void A_picked_colour_goes_only_where_it_joins_the_spot()
+    {
+        var pixels = GreyWithRing();
+
+        Assert.Equal(9, Transparency.RemoveColour(pixels, 7, 7, All(7, 7), Grey, from: (3, 3)));
+        Assert.Equal(0, Alpha(pixels, 7, 2, 2));
+        Assert.Equal(0, Alpha(pixels, 7, 4, 4));
+        Assert.Equal(255, Alpha(pixels, 7, 0, 0)); // the grey outside the ring
+        Assert.Equal(255, Alpha(pixels, 7, 1, 1)); // the ring
+    }
+
+    [Fact]
+    public void A_picked_colour_can_go_everywhere()
+    {
+        var pixels = GreyWithRing();
+
+        Assert.Equal(9 + 24, Transparency.RemoveColour(pixels, 7, 7, All(7, 7), Grey, everywhere: true, from: (3, 3)));
+        Assert.Equal(0, Alpha(pixels, 7, 0, 0));
+        Assert.Equal(0, Alpha(pixels, 7, 3, 3));
+        Assert.Equal(255, Alpha(pixels, 7, 5, 5));
+    }
+
+    [Fact]
+    public void A_picked_colour_outside_the_kept_area_changes_nothing()
+    {
+        var pixels = GreyWithRing();
+        var before = pixels.ToArray();
+
+        Assert.Equal(0, Transparency.RemoveColour(pixels, 7, 7, new Int32Rect(2, 2, 3, 3), Grey, from: (0, 0)));
+        Assert.Equal(before, pixels);
+    }
+
+    [Fact]
+    public void The_edge_next_to_a_coloured_background_loses_that_colour()
+    {
+        // Blue all round, and a pixel half way between red and blue in the middle.
+        var pixels = White(3, 3);
+        for (var y = 0; y < 3; y++)
+        {
+            for (var x = 0; x < 3; x++)
+            {
+                Set(pixels, 3, x, y, 255, 0, 0);
+            }
+        }
+
+        Set(pixels, 3, 1, 1, 128, 0, 128);
+
+        Assert.Equal(8, Transparency.RemoveColour(pixels, 3, 3, All(3, 3), Color.FromRgb(0, 0, 255)));
+        var p = (1 * 3 + 1) * 4;
+        Assert.Equal(128, pixels[p + 3]); // half see-through
+        Assert.Equal(255, pixels[p + 2]); // and red, not purple
+        Assert.True(pixels[p] < 5);
     }
 
     [Fact]

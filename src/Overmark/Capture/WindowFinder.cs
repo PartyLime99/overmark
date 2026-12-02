@@ -36,8 +36,10 @@ internal static class WindowFinder
             return null;
         }
 
+        // Overmark's own editor and settings windows can be captured like any other, but not its tool windows (the
+        // capture preview, pins, the recording bar and frame) or the overlay itself (hidden while windows are found).
         GetWindowThreadProcessId(handle, out var process);
-        if (process == ownProcess)
+        if (process == ownProcess && (GetWindowLong(handle, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0)
         {
             return null;
         }

@@ -17,7 +17,7 @@ Press **PrtScn** and the screen freezes, with crosshairs and a magnifier. Then:
 - **Esc** or right-click cancels.
 - The **toolbar** at the bottom has **Photo** / **Video** (R switches), **Corner** / **Centre** (C switches; Centre drags out from the middle), **Last** region (L), **Full** screen (F), **Settings** and **Esc** to cancel.
 
-Each capture is copied to the clipboard and saved as a PNG in `Pictures\Screenshots`. A preview pops up in the corner: **click** the picture (or **Edit**) to edit, **drag** it into Outlook, Teams or a folder, **pin** it so it floats on top of everything, **remove the white background and copy** it (for pasting a CAD model onto a coloured slide, say; the saved file stays as it is), or **delete** it if it was a mistake (it goes to the Recycle Bin, and off the clipboard).
+Each capture is copied to the clipboard and saved as a PNG in `Pictures\Screenshots`. A preview pops up in the corner: **click** the picture (or **Edit**) to edit, **drag** it into Outlook, Teams or a folder, **pin** it so it floats on top of everything, **remove the white background and copy** it (for pasting a CAD model onto a coloured slide, say; the saved file stays as it is), or **delete** it if it was a mistake (it goes to the Recycle Bin, and off the clipboard). The preview is left out of screenshots, so taking another one while it's still up doesn't catch it in the corner.
 
 | Key | Action |
 |---|---|
@@ -55,6 +55,7 @@ Everything for drawing is in the dock along the bottom: undo and redo, the tools
 | Ctrl+A | Select every mark |
 | E / X | Eraser (removes whole marks) / Crop (drag a box, then Enter) |
 | B / Shift+B | Remove the white background / all pure white (makes it see-through) |
+| I | Remove a colour: click it on the picture (Shift+click: everywhere) |
 | Shift (while drawing) | Straight angles for lines, arrows, curves and a dimension's two points; squares and circles; straight highlighter |
 | 1–8, 9 | The palette colours; your custom colour |
 | [ / ] | Thinner / thicker (Shift: by 5), like the dots either side of the slider |
@@ -80,6 +81,8 @@ To **move** marks, pick the move tool (V). Click a mark to select it and drag it
 To **copy** marks, select them (or just draw one) and press **Ctrl+C**, then **Ctrl+V** to paste them onto this capture or another one, even in another editor window. The copies land a little down and to the right, as they were arranged, selected so you can drag them into place; pasting again puts the next copies a step further on, always inside the picture. A pasted dimension measures in the picture it's pasted on, and never sets that picture's scale. Ctrl+C copies the whole picture again once you click its tile in Today, or an empty spot on it with the move tool (or press Esc to let go of the selection); the **Copy** button always copies the picture.
 
 To lift a picture off a white background (a CAD model, say), click the **checkerboard** button in the dock and pick **Background** (or press B). Pure white that touches the edges of the picture becomes see-through, shown as a checkerboard; white inside the picture, like a label, stays. To take the white inside too (holes, enclosed areas), pick **All white** (Shift+B) instead: every pure white pixel goes. Either way, the edges next to it are softened, so they don't leave a white fringe on a dark background. Saving keeps the transparency (PNG), and copying puts it on the clipboard for apps that take PNG, such as Word and PowerPoint. Ctrl+Z brings the white back.
+
+For a background that isn't white, pick **Pick a colour** (I) from the same flyout, then click the colour on the picture (a magnifier shows the pixels under the pointer and the colour's hex code): the patch of that exact colour you clicked becomes see-through (hold Shift to take that colour everywhere), with the edges next to it softened in the same way. Esc cancels the pick.
 
 The **Pin** button in the title bar floats the image on top of everything. To drop a capture into an email, chat or folder, drag the preview that pops up after capturing. The **bin** button deletes the capture: after you confirm, the file goes to the Recycle Bin and the editor moves on to the next capture in Today (or shows none, if that was the last).
 

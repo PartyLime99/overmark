@@ -63,7 +63,11 @@ internal partial class EditorWindow : Window
     private readonly List<RadioButton> _swatches = [];
     private readonly RadioButton _customSwatch;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
-    private readonly Dictionary<Popup, DateTime> _flyoutClosedAt = [];
+    private readonly HoverFlyouts _flyouts = new();
+
+    // Pick a colour (I): the next click on the picture says which colour goes, rather than drawing.
+    private bool _pickingColour;
+    private bool _pickedOnPointerDown;
     private ToolKind _lastDrawingTool = ToolKind.Arrow;
     private ToolKind _lastLineTool = ToolKind.Arrow;
     private ToolKind _lastShapeTool = ToolKind.Rectangle;
@@ -177,10 +181,15 @@ internal partial class EditorWindow : Window
         CustomColourButton.Click += (_, _) => PickCustomColour();
         UndoButton.Click += (_, _) => Undo();
         RedoButton.Click += (_, _) => _document.Redo();
-        PlaceAboveDock(RemoveWhiteFlyout);
-        RemoveWhiteButton.Click += (_, _) => RemoveWhiteFlyout.IsOpen = !JustClosed(RemoveWhiteFlyout);
+        PlaceAboveDock(RemoveWhiteButton, RemoveWhiteFlyout);
+        RemoveWhiteButton.Click += (_, _) => _flyouts.Open(RemoveWhiteFlyout);
         RemoveBackgroundButton.Click += (_, _) => RemoveWhiteBackground();
         RemoveAllWhiteButton.Click += (_, _) => RemoveWhiteBackground(everywhere: true);
+        RemoveColourButton.Click += (_, _) => StartPickingColour();
+
+        // The flyouts stay up by themselves, so they're put away when the window goes behind another or moves.
+        Deactivated += (_, _) => CloseFlyouts();
+        LocationChanged += (_, _) => CloseFlyouts();
         FitButton.Click += (_, _) => FitToWindow();
         ActualSizeButton.Click += (_, _) => SetZoom(1, null);
         CopyButton.Click += (_, _) => CopyPicture();
@@ -208,7 +217,11 @@ internal partial class EditorWindow : Window
         DrawingLayer.MouseLeftButtonDown += OnPointerDown;
         DrawingLayer.MouseMove += OnPointerMove;
         DrawingLayer.MouseLeftButtonUp += OnPointerUp;
-        DrawingLayer.MouseLeave += (_, _) => DrawingLayer.EraserAt = null;
+        DrawingLayer.MouseLeave += (_, _) =>
+        {
+            DrawingLayer.EraserAt = null;
+            Loupe.Hide();
+        };
         Scroller.PreviewMouseWheel += OnMouseWheel;
         PreviewKeyDown += OnKeyDown;
         PreviewKeyUp += (_, e) =>
@@ -333,17 +346,17 @@ internal partial class EditorWindow : Window
     }
 
     /// <summary>
-    /// A dock button standing for several tools. Clicking it picks the one last used from the group; clicking it
-    /// again, while one of them is picked, opens a flyout with all of them.
+    /// A dock button standing for several tools. Resting the mouse on it pops up a flyout with all of them; clicking it
+    /// picks the one last used from the group (or, while one of them is picked, brings the flyout back).
     /// </summary>
     private void SetUpFlyout(ToggleButton group, Popup flyout, ToolKind[] members, Func<ToolKind> last)
     {
-        PlaceAboveDock(flyout);
+        PlaceAboveDock(group, flyout);
         group.Click += (_, _) =>
         {
             if (members.Contains(_tools.Tool))
             {
-                flyout.IsOpen = !JustClosed(flyout);
+                _flyouts.Open(flyout);
             }
             else
             {
@@ -359,20 +372,8 @@ internal partial class EditorWindow : Window
         }
     }
 
-    /// <summary>Pops the flyout up centred above its dock button, and notes when it closes (for <see cref="JustClosed"/>).</summary>
-    private void PlaceAboveDock(Popup flyout)
-    {
-        flyout.CustomPopupPlacementCallback = (popup, target, _) =>
-            [new CustomPopupPlacement(new Point((target.Width - popup.Width) / 2, -popup.Height + 4), PopupPrimaryAxis.Horizontal)];
-        flyout.Closed += (_, _) => _flyoutClosedAt[flyout] = DateTime.UtcNow;
-    }
-
-    /// <summary>
-    /// Whether the flyout closed a moment ago: the click on its dock button that closed it (by landing outside it)
-    /// shouldn't open it again straight away.
-    /// </summary>
-    private bool JustClosed(Popup flyout) =>
-        _flyoutClosedAt.TryGetValue(flyout, out var closedAt) && DateTime.UtcNow - closedAt < TimeSpan.FromMilliseconds(250);
+    /// <summary>Pops the flyout up centred above its dock button, and when the mouse rests on the button.</summary>
+    private void PlaceAboveDock(FrameworkElement button, Popup flyout) => _flyouts.Add(button, flyout);
 
     /// <summary>Marks the selected tool in the dock and flyouts, and shows each group's current (or last) tool.</summary>
     private void ShowToolButtons()
@@ -422,13 +423,7 @@ internal partial class EditorWindow : Window
     private Geometry ToolIcon(ToolKind tool) =>
         ((DockPanel)_toolButtons[tool].Content).Children.OfType<System.Windows.Shapes.Path>().First().Data;
 
-    private void CloseFlyouts()
-    {
-        LinesFlyout.IsOpen = false;
-        ShapesFlyout.IsOpen = false;
-        RedactFlyout.IsOpen = false;
-        RemoveWhiteFlyout.IsOpen = false;
-    }
+    private void CloseFlyouts() => _flyouts.CloseAll();
 
     /// <summary>Windows 11 rounds the corners of normal windows; a window with its own title bar has to ask.</summary>
     private void RoundCorners()
@@ -520,6 +515,8 @@ internal partial class EditorWindow : Window
 
     private void SelectTool(ToolKind tool)
     {
+        _pickingColour = false;
+        Loupe.End();
         _tools.Tool = tool;
         ArrowheadToggle.Visibility = tool == ToolKind.Curve ? Visibility.Visible : Visibility.Collapsed;
         TextBoxToggle.Visibility = tool == ToolKind.Text ? Visibility.Visible : Visibility.Collapsed;
@@ -785,6 +782,14 @@ internal partial class EditorWindow : Window
     {
         DrawingLayer.CaptureMouse();
         var point = e.GetPosition(DrawingLayer);
+        if (_pickingColour)
+        {
+            _pickedOnPointerDown = true;
+            RemoveColourAt(point, everywhere: IsShiftDown);
+            e.Handled = true;
+            return;
+        }
+
         switch (_tools.Tool)
         {
             case ToolKind.Eraser:
@@ -818,6 +823,12 @@ internal partial class EditorWindow : Window
 
     private void OnPointerMove(object sender, MouseEventArgs e)
     {
+        if (_pickingColour)
+        {
+            ShowLoupe(e.GetPosition(DrawingLayer));
+            return;
+        }
+
         var point = e.GetPosition(DrawingLayer);
         if (_tools.Tool == ToolKind.Move)
         {
@@ -869,7 +880,11 @@ internal partial class EditorWindow : Window
 
     private void OnPointerUp(object sender, MouseButtonEventArgs e)
     {
-        if (_erasingFrom is not null)
+        if (_pickedOnPointerDown)
+        {
+            _pickedOnPointerDown = false; // the click picked a colour; there's nothing to finish
+        }
+        else if (_erasingFrom is not null)
         {
             _erasingFrom = null;
             _document.FinishErasing();
@@ -1016,8 +1031,11 @@ internal partial class EditorWindow : Window
             case Key.Enter:
                 _tools.Finish();
                 break;
-            case Key.Escape when LinesFlyout.IsOpen || ShapesFlyout.IsOpen || RedactFlyout.IsOpen || RemoveWhiteFlyout.IsOpen:
+            case Key.Escape when _flyouts.AnyOpen:
                 CloseFlyouts();
+                break;
+            case Key.Escape when _pickingColour:
+                StopPickingColour();
                 break;
             case Key.Escape:
                 Escape();
@@ -1075,6 +1093,9 @@ internal partial class EditorWindow : Window
                 break;
             case Key.B when !ctrl:
                 RemoveWhiteBackground();
+                break;
+            case Key.I when !ctrl:
+                StartPickingColour();
                 break;
             case >= Key.D1 and <= Key.D8 when !ctrl:
                 PickSwatch(_swatches[key - Key.D1]);
@@ -1193,6 +1214,71 @@ internal partial class EditorWindow : Window
             (false, false) => "No white background touching the edges",
             (false, true) => "No pure white to remove",
         });
+    }
+
+    /// <summary>Pick a colour (I): the next click on the picture removes the colour under it (see <see cref="RemoveColourAt"/>).</summary>
+    private void StartPickingColour()
+    {
+        CloseFlyouts();
+        _tools.Finish();
+        _pickingColour = true;
+        DrawingLayer.Cursor = Cursors.Cross;
+        DrawingLayer.EraserAt = null;
+        ToolNameText.Text = "Remove a colour";
+        HintText.Text = "click it on the picture; hold Shift to take it everywhere. Esc cancels";
+        Loupe.Begin(_document.Image, (_document.Crop.X, _document.Crop.Y));
+        if (DrawingLayer.IsMouseOver)
+        {
+            ShowLoupe(Mouse.GetPosition(DrawingLayer));
+        }
+    }
+
+    /// <summary>Back to the tool that was picked, as it was.</summary>
+    private void StopPickingColour() => SelectTool(_tools.Tool);
+
+    /// <summary>The magnifier over the picture's pixel at <paramref name="point"/> (on the drawing layer), or none off the picture.</summary>
+    private void ShowLoupe(Point point)
+    {
+        var x = (int)Math.Floor(point.X);
+        var y = (int)Math.Floor(point.Y);
+        var crop = _document.Crop;
+        if (x < crop.X || y < crop.Y || x >= crop.X + crop.Width || y >= crop.Y + crop.Height)
+        {
+            Loupe.Hide();
+            return;
+        }
+
+        Loupe.Show(DrawingLayer.TranslatePoint(point, Loupe), (x, y));
+    }
+
+    /// <summary>
+    /// Makes the colour of the picture at <paramref name="point"/> (marks aside) see-through: the patch of it joined to
+    /// that spot, or with <paramref name="everywhere"/> all of it.
+    /// </summary>
+    private void RemoveColourAt(Point point, bool everywhere)
+    {
+        StopPickingColour();
+        var x = (int)Math.Floor(point.X);
+        var y = (int)Math.Floor(point.Y);
+        var crop = _document.Crop;
+        if (x < crop.X || y < crop.Y || x >= crop.X + crop.Width || y >= crop.Y + crop.Height)
+        {
+            return;
+        }
+
+        var bgra = new byte[4];
+        new FormatConvertedBitmap(_document.Image, PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(x, y, 1, 1), bgra, 4, 0);
+        if (bgra[3] != 255)
+        {
+            ShowStatus(bgra[3] == 0 ? "That spot is already see-through" : "That spot is part see-through already; pick a solid colour");
+            return;
+        }
+
+        var colour = Color.FromRgb(bgra[2], bgra[1], bgra[0]);
+        var removed = _document.RemoveColour(colour, everywhere, (x, y));
+        ShowStatus(removed
+            ? $"{(everywhere ? "All of" : "Removed")} #{colour.R:X2}{colour.G:X2}{colour.B:X2}{(everywhere ? " removed" : "")} (Ctrl+Z brings it back)"
+            : "Nothing to remove there");
     }
 
     /// <summary>The marks Ctrl+C copies (see <see cref="_copyTarget"/>) that are still on the capture; none for the picture.</summary>
