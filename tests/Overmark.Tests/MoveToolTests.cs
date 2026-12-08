@@ -32,6 +32,42 @@ public class MoveToolTests
     private static DimensionMark Dimension() =>
         new(Red, new Point(100, 200), new Point(300, 200), new Point(200, 150), DimensionKind.Horizontal, "50");
 
+    // A right angle at (100, 300), measured with an arc 100 px out.
+    private static AngleMark Angle(string text = "90°") =>
+        new(Red, new Point(100, 300), new Point(300, 300), new Point(100, 100), new Point(170.7, 229.3), text);
+
+    [Fact]
+    public void Dragging_an_angles_arc_round_past_a_side_measures_the_angle_beside_it()
+    {
+        _document.Add(new AngleMark(Red, new Point(100, 300), new Point(300, 300), new Point(200, 200), new Point(180, 260), "45°"));
+        var arc = ((AngleMark)_document.Marks[0]).Layout.At(0.05); // well clear of its text
+
+        Drag(arc, new Point(20, 250));
+
+        var moved = Assert.IsType<AngleMark>(_document.Marks[0]);
+        Assert.Equal(135, moved.Layout.Measured, 6);
+        Assert.Equal("135°", moved.Text); // it said what it measured, so it still does
+    }
+
+    [Fact]
+    public void Moving_an_angles_corner_measures_it_again_unless_its_text_was_typed_over()
+    {
+        _document.Add(Angle());
+        _document.Add(Angle("Square").MovedBy(new Vector(250, 0)));
+        _move.PointerDown(new Point(170.7, 229.3)); // its text
+        _move.PointerUp();
+        Assert.Equal(0, _move.Selected);
+        Assert.Contains(_move.Handles, handle => handle.Handle == ShapeHandle.Vertex);
+
+        Drag(new Point(100, 300), new Point(100, 200));
+
+        var moved = Assert.IsType<AngleMark>(_document.Marks[0]);
+        Assert.Equal(new Point(100, 200), moved.Vertex);
+        Assert.Equal(AngleMark.Format(moved.Layout.Measured), moved.Text);
+        Assert.NotEqual("90°", moved.Text);
+        Assert.Same(_document.Marks[1], _move.TextAt(((AngleMark)_document.Marks[1]).Layout.TextCentre)); // double-clicking it changes its words
+    }
+
     [Fact]
     public void Clicking_a_mark_selects_it_and_clicking_nothing_lets_go()
     {

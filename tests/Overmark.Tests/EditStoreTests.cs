@@ -187,6 +187,8 @@ public sealed class EditStoreTests : IDisposable
             new DimensionMark(Red, new Point(1, 1), new Point(9, 1), new Point(5, -3), DimensionKind.Horizontal, "8 px", new Point(12, -6), -30),
             new DimensionMark(Red, new Point(1, 1), new Point(1, 9), new Point(-3, 5), DimensionKind.Vertical, ""),
             new DimensionMark(Red, new Point(1, 1), new Point(9, 1), new Point(5, -3), DimensionKind.Horizontal, "50 mm", SetsScale: true),
+            new AngleMark(Red, new Point(1, 9), new Point(9, 9), new Point(5, 1), new Point(4, 6), "63.4°", new Point(12, 3), 15),
+            new AngleMark(Red, new Point(1, 9), new Point(9, 9), new Point(5, 1), new Point(-2, 9.5), ""),
             new RedactMark(Red, new Rect(2, 3, 4, 5), Pixelate: true),
             new RedactMark(Red, new Rect(2, 3, 4, 5), Pixelate: false),
         ];

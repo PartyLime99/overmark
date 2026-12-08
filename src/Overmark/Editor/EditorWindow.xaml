@@ -573,7 +573,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- The title bar's switch for the list of today's captures. -->
+        <!-- The title bar's switch for the list of recent captures. -->
         <Style x:Key="BarToggle" TargetType="ToggleButton">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
@@ -604,7 +604,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- A capture in the list of today's captures: thumbnail, kind and time. The open one has a dark ring. -->
+        <!-- A capture in the list of recent captures: thumbnail, kind and time. The open one has a dark ring. -->
         <Style x:Key="RecentItem" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Margin" Value="0,0,0,4" />
@@ -785,7 +785,7 @@
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
-                    <ToggleButton x:Name="RecentToggle" Style="{StaticResource BarToggle}" IsChecked="True" Margin="0,0,8,0" ToolTip="Show or hide today's captures">
+                    <ToggleButton x:Name="RecentToggle" Style="{StaticResource BarToggle}" IsChecked="True" Margin="0,0,8,0" ToolTip="Show or hide recent captures">
                         <Path Style="{StaticResource SmallIcon}" Data="M2.5,3.5 H15.5 V14.5 H2.5 Z M7,3.5 V14.5" />
                     </ToggleButton>
                     <Image Source="pack://application:,,,/Overmark;component/Assets/Overmark.ico" Width="18" Height="18" VerticalAlignment="Center" />
@@ -799,7 +799,7 @@
         </Border>
 
         <DockPanel Grid.Row="1">
-        <!-- Today's captures, newest first; clicking one opens it in place of this one. -->
+        <!-- Recent captures, newest first; clicking one opens it in place of this one. -->
         <Border x:Name="RecentPane" DockPanel.Dock="Left" Width="176" Background="White" BorderBrush="#DADFE5" BorderThickness="0,0,1,0">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="14,8,8,4">
@@ -808,7 +808,7 @@
                         <Path Style="{StaticResource SmallIcon}" Width="13" Height="13" Data="M9,2 V16 M2,9 H16" />
                     </Button>
                     <TextBlock x:Name="RecentCount" DockPanel.Dock="Right" FontSize="11" Foreground="#5A626D" Margin="0,0,4,0" VerticalAlignment="Center" />
-                    <TextBlock Text="Today" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Text="Recent" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
                 </DockPanel>
                 <Button x:Name="OpenFolderButton" DockPanel.Dock="Bottom" Style="{StaticResource PaneButton}" Margin="12,8,12,12" ToolTip="Show this capture in File Explorer">
                     <StackPanel Orientation="Horizontal">
@@ -925,9 +925,9 @@
                         <RadioButton x:Name="TextTool" Style="{StaticResource DockTool}" ToolTip="Text (T). Click where it goes and type; Enter finishes, Shift+Enter starts a new line. The thickness sets the size.">
                             <Path Style="{StaticResource Icon}" Data="M4,4.5 H14 M9,4.5 V15 M7,15 H11" />
                         </RadioButton>
-                        <RadioButton x:Name="DimensionTool" Style="{StaticResource DockTool}" ToolTip="Dimension (D). Click two points (hold Shift for straight angles between them), then move to choose horizontal, vertical or aligned and click to place it. Type the text (it starts as the length in pixels), then Enter. Type a length with a unit, such as 50 mm, and the other dimensions measure in that unit.">
-                            <Path Style="{StaticResource Icon}" Data="M2,5 V15 M16,5 V15 M2.5,10 H15.5 M5.5,8 L2.5,10 L5.5,12 M12.5,8 L15.5,10 L12.5,12" />
-                        </RadioButton>
+                        <ToggleButton x:Name="MeasureGroup" Style="{StaticResource GroupTool}">
+                            <Path x:Name="MeasureIcon" Style="{StaticResource Icon}" Data="M2,5 V15 M16,5 V15 M2.5,10 H15.5 M5.5,8 L2.5,10 L5.5,12 M12.5,8 L15.5,10 L12.5,12" />
+                        </ToggleButton>
                         <RadioButton x:Name="EraserTool" Style="{StaticResource DockTool}" ToolTip="Eraser (E). Click or drag across marks to remove them.">
                             <Path Style="{StaticResource Icon}" Data="M6.5,15 L2.8,11.3 L10.3,3.8 L14.7,8.2 L7.9,15 Z M5.6,8.5 L10,12.9 M8,15 H16" />
                         </RadioButton>
@@ -974,6 +974,10 @@
                                 </Canvas>
                             </Viewbox>
                         </Button>
+                        <RadioButton x:Name="EyedropperTool" Style="{StaticResource DockTool}" Width="34" VerticalAlignment="Center"
+                                     ToolTip="Eye dropper (I). Click anywhere on the picture to load the pen with its colour, then carry on with the tool you had. Marks selected with the move tool take the colour too.">
+                            <Path Style="{StaticResource Icon}" Data="M8,5 L13,10 M9,6 L11,4 A2.12,2.12 0 0 1 14,7 L12,9 M9.5,6.5 L3,13 V15 H5 L11.5,8.5" />
+                        </RadioButton>
 
                         <Rectangle Style="{StaticResource DockDivider}" />
                         <Button x:Name="ThinnerButton" Style="{StaticResource StepButton}" ToolTip="Thinner by 1 px ([; Shift+[ by 5)">
@@ -1061,6 +1065,27 @@
                 </Border>
             </Popup>
 
+            <Popup x:Name="MeasureFlyout" PlacementTarget="{Binding ElementName=MeasureGroup}" Placement="Top" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
+                <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
+                    <StackPanel>
+                        <RadioButton x:Name="DimensionTool" Style="{StaticResource FlyoutTool}" ToolTip="Dimension (D). Click two points (hold Shift for straight angles between them), then move to choose horizontal, vertical or aligned and click to place it. Type the text (it starts as the length in pixels), then Enter. Type a length with a unit, such as 50 mm, and the other dimensions measure in that unit.">
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="D" />
+                                <Path Style="{StaticResource SmallIcon}" Data="M2,5 V15 M16,5 V15 M2.5,10 H15.5 M5.5,8 L2.5,10 L5.5,12 M12.5,8 L15.5,10 L12.5,12" />
+                                <TextBlock Style="{StaticResource FlyoutName}" Text="Dimension" />
+                            </DockPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="AngleTool" Style="{StaticResource FlyoutTool}" ToolTip="Angle (Shift+D). Click the corner, then a point on each side (hold Shift for straight angles), then move to choose which angle and how far out the arc goes, and click to place it. Type the text (it starts as the angle in degrees), then Enter.">
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="Shift+D" />
+                                <Path Style="{StaticResource SmallIcon}" Data="M2.5,15.5 H16 M2.5,15.5 L11.5,3.5 M10,15.5 A7.5,7.5 0 0 0 7,9.5" />
+                                <TextBlock Style="{StaticResource FlyoutName}" Text="Angle" />
+                            </DockPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+            </Popup>
+
             <Popup x:Name="RedactFlyout" PlacementTarget="{Binding ElementName=RedactGroup}" Placement="Top" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
                 <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
                     <StackPanel>
@@ -1087,7 +1112,7 @@
             </Popup>
 
             <Popup x:Name="RemoveWhiteFlyout" PlacementTarget="{Binding ElementName=RemoveWhiteButton}" Placement="Top" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
-                <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
+                <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="192">
                     <StackPanel>
                         <Button x:Name="RemoveBackgroundButton" Style="{StaticResource FlyoutAction}" ToolTip="Remove the white background (B). Pure white touching the edges becomes see-through, and the edges next to it are softened so they don't leave a white fringe. White inside the picture and your marks stay.">
                             <DockPanel>
@@ -1107,9 +1132,9 @@
                                 <TextBlock Style="{StaticResource FlyoutName}" Text="All white" />
                             </DockPanel>
                         </Button>
-                        <Button x:Name="RemoveColourButton" Style="{StaticResource FlyoutAction}" ToolTip="Remove a colour (I), for a background that isn't white. Then click the colour on the picture: the patch of it you click becomes see-through, or with Shift held, that colour everywhere. The edges next to it are softened. Esc cancels.">
+                        <Button x:Name="RemoveColourButton" Style="{StaticResource FlyoutAction}" ToolTip="Remove a colour (Shift+I), for a background that isn't white. Then click the colour on the picture: the patch of it you click becomes see-through, or with Shift held, that colour everywhere. The edges next to it are softened. Esc cancels.">
                             <DockPanel>
-                                <TextBlock Style="{StaticResource FlyoutKey}" Text="I" />
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="Shift+I" />
                                 <Viewbox Width="16" Height="16">
                                     <Path Style="{StaticResource Icon}" Data="M9.5,3.5 L14.5,8.5 M12,4 L13.5,2.5 C14.3,1.7 16.3,3.7 15.5,4.5 L14,6 M11,6 L4.5,12.5 L3,15 L5.5,13.5 L12,7" />
                                 </Viewbox>

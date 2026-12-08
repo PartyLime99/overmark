@@ -26,6 +26,164 @@ internal enum DimensionPart
 }
 
 /// <summary>
+/// A mark drawn as a drafting dimension, a <see cref="DimensionMark"/> or an <see cref="AngleMark"/>: its text can be
+/// typed and changed, dragged and turned, and its dimension line (or arc) moved in or out through <see cref="Through"/>.
+/// </summary>
+internal interface IDimension
+{
+    StrokeStyle Style { get; }
+
+    string Text { get; }
+
+    double FontSize { get; }
+
+    /// <summary>Where the dimension line (or arc) was placed.</summary>
+    Point Through { get; }
+
+    /// <summary>Where the text's centre has been moved to, or null for its own place.</summary>
+    Point? TextAt { get; }
+
+    IDimensionLayout Layout { get; }
+
+    Mark WithText(string text);
+
+    Mark WithTextAt(Point? at);
+
+    Mark WithTextAngle(double degrees);
+
+    Mark WithThrough(Point through);
+}
+
+/// <summary>Where the parts of an <see cref="IDimension"/> go that the move tool, text box and selection outline need.</summary>
+internal interface IDimensionLayout
+{
+    bool HasText { get; }
+
+    Point TextCentre { get; }
+
+    /// <summary>The space the text takes, a little padded, before it's turned.</summary>
+    Size TextSize { get; }
+
+    double TextAngle { get; }
+
+    /// <summary>A unit vector down the text, turned by its angle.</summary>
+    Vector TextY { get; }
+
+    /// <summary>Halfway along the dimension line (or arc), which text moved off it keeps its place from.</summary>
+    Point Middle { get; }
+
+    /// <summary>The angle of the dimension line (or the arc, halfway along) in degrees, for snapping the text to it.</summary>
+    double LineAngle { get; }
+
+    /// <summary>The corners of the text's box, grown by <paramref name="padding"/>.</summary>
+    Point[] TextCorners(double padding);
+
+    /// <summary>
+    /// Where text dragged to <paramref name="centre"/> should go: onto the dimension line (or arc) if it's within
+    /// <paramref name="tolerance"/> of it, otherwise exactly there.
+    /// </summary>
+    Point SnapText(Point centre, double tolerance);
+
+    /// <summary>The part of the dimension at <paramref name="point"/>, if any, within <paramref name="tolerance"/>.</summary>
+    DimensionPart PartAt(Point point, double tolerance);
+}
+
+/// <summary>A dimension's text box: where its centre is, how big it is (padded a little) and how far it's turned.</summary>
+internal readonly record struct DimensionTextBox(Point Centre, Size Size, double Angle)
+{
+    /// <summary>A unit vector along the text, turned by its angle.</summary>
+    public Vector X => XFor(Angle);
+
+    /// <summary>A unit vector down the text, turned by its angle.</summary>
+    public Vector Y => new(-X.Y, X.X);
+
+    /// <summary>The space <paramref name="text"/> takes, a little padded; with no text yet (while typing), a space's.</summary>
+    public static Size SizeOf(string text, double fontSize)
+    {
+        var formatted = TextMark.Format(text.Length > 0 ? text : " ", fontSize, Brushes.Black);
+        return new Size(formatted.WidthIncludingTrailingWhitespace + fontSize * 0.4, Math.Max(formatted.Height, TextMark.LineHeight(fontSize)));
+    }
+
+    public static Vector XFor(double degrees)
+    {
+        var radians = degrees * Math.PI / 180;
+        return new Vector(Math.Cos(radians), Math.Sin(radians));
+    }
+
+    /// <summary>How far text of <paramref name="size"/> turned by <paramref name="degrees"/> reaches from its centre in <paramref name="direction"/> (a unit vector).</summary>
+    public static double Reach(Size size, double degrees, Vector direction)
+    {
+        var x = XFor(degrees);
+        var y = new Vector(-x.Y, x.X);
+        return Math.Abs(size.Width / 2 * (x * direction)) + Math.Abs(size.Height / 2 * (y * direction));
+    }
+
+    public Point[] Corners(double padding)
+    {
+        var x = X * (Size.Width / 2 + padding);
+        var y = Y * (Size.Height / 2 + padding);
+        return [Centre - x - y, Centre + x - y, Centre + x + y, Centre - x + y];
+    }
+
+    public bool Contains(Point point, double padding)
+    {
+        var offset = point - Centre;
+        return Math.Abs(offset * X) <= Size.Width / 2 + padding && Math.Abs(offset * Y) <= Size.Height / 2 + padding;
+    }
+
+    /// <summary>A leader line from <paramref name="from"/> to the edge of the box, or null if they're touching.</summary>
+    public (Point From, Point To)? LeaderFrom(Point from)
+    {
+        var towards = from - Centre;
+        var x = Math.Abs(towards * X);
+        var y = Math.Abs(towards * Y);
+        var scale = Math.Min(x > 1e-6 ? (Size.Width / 2 + 2) / x : double.MaxValue, y > 1e-6 ? (Size.Height / 2 + 2) / y : double.MaxValue);
+        if (scale >= 1)
+        {
+            return null;
+        }
+
+        var to = Centre + towards * scale;
+        return (to - from).Length > 4 ? (from, to) : null;
+    }
+
+    /// <summary>All of <paramref name="area"/> except the box (grown by <paramref name="padding"/>), for clipping a line to stop at the text.</summary>
+    public Geometry Outside(Rect area, double padding)
+    {
+        var text = new StreamGeometry();
+        using (var context = text.Open())
+        {
+            var corners = Corners(padding);
+            context.BeginFigure(corners[0], isFilled: true, isClosed: true);
+            context.PolyLineTo(corners[1..], isStroked: false, isSmoothJoin: false);
+        }
+
+        var outside = new GeometryGroup { FillRule = FillRule.EvenOdd };
+        outside.Children.Add(new RectangleGeometry(area));
+        outside.Children.Add(text);
+        outside.Freeze();
+        return outside;
+    }
+
+    /// <summary>Draws <paramref name="text"/> centred in the box, turned with it.</summary>
+    public void Draw(DrawingContext dc, string text, double fontSize, Brush brush)
+    {
+        var formatted = TextMark.Format(text, fontSize, brush);
+        dc.PushTransform(new RotateTransform(Angle, Centre.X, Centre.Y));
+        dc.DrawText(formatted, new Point(Centre.X - formatted.WidthIncludingTrailingWhitespace / 2, Centre.Y - formatted.Height / 2));
+        dc.Pop();
+    }
+
+    /// <summary>The shortest distance from <paramref name="point"/> to the line from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    public static double Distance(Point point, Point from, Point to)
+    {
+        var span = to - from;
+        var along = span.LengthSquared > 0 ? Math.Clamp((point - from) * span / span.LengthSquared, 0, 1) : 0;
+        return (point - (from + span * along)).Length;
+    }
+}
+
+/// <summary>
 /// A drafting-style dimension, like SolidWorks' smart dimension: extension lines from the two measured points
 /// <see cref="A"/> and <see cref="B"/>, and a dimension line with arrowheads that passes through <see cref="Through"/>.
 /// The style's width is the thickness slider's value; the lines are drawn half as thick and the text four times as big.
@@ -40,7 +198,7 @@ internal enum DimensionPart
 /// </remarks>
 internal sealed record DimensionMark(
     StrokeStyle Style, Point A, Point B, Point Through, DimensionKind Kind, string Text, Point? TextAt = null, double TextAngle = 0,
-    bool SetsScale = false) : Mark(Style)
+    bool SetsScale = false) : Mark(Style), IDimension
 {
     public double LineWidth => Math.Max(1, Style.Width / 2);
 
@@ -50,6 +208,16 @@ internal sealed record DimensionMark(
 
     /// <summary>Where everything goes, worked out from the points, text and placement.</summary>
     public DimensionLayout Layout => new(this);
+
+    IDimensionLayout IDimension.Layout => Layout;
+
+    public Mark WithText(string text) => this with { Text = text };
+
+    public Mark WithTextAt(Point? at) => this with { TextAt = at };
+
+    public Mark WithTextAngle(double degrees) => this with { TextAngle = degrees };
+
+    public Mark WithThrough(Point through) => this with { Through = through };
 
     public override Rect Extent
     {
@@ -176,11 +344,7 @@ internal sealed record DimensionMark(
 
         if (layout.HasText)
         {
-            var text = TextMark.Format(Text, FontSize, brush);
-            var centre = layout.TextCentre;
-            dc.PushTransform(new RotateTransform(layout.TextAngle, centre.X, centre.Y));
-            dc.DrawText(text, new Point(centre.X - text.WidthIncludingTrailingWhitespace / 2, centre.Y - text.Height / 2));
-            dc.Pop();
+            layout.TextBox.Draw(dc, Text, FontSize, brush);
         }
     }
 
@@ -199,7 +363,7 @@ internal sealed record DimensionMark(
 }
 
 /// <summary>Where each part of a <see cref="DimensionMark"/> goes. All points are image pixels.</summary>
-internal sealed class DimensionLayout
+internal sealed class DimensionLayout : IDimensionLayout
 {
     private readonly DimensionMark _mark;
 
@@ -236,14 +400,10 @@ internal sealed class DimensionLayout
         Along = Length > 0.01 ? (P2 - P1) / Length : new Vector(-Outward.Y, Outward.X);
         ArrowsInside = Length >= mark.HeadLength * 2.6;
 
-        // The text's size, padded a little, measured with a space when there's no text yet (while typing).
-        var fontSize = mark.FontSize;
-        var text = TextMark.Format(mark.Text.Length > 0 ? mark.Text : " ", fontSize, Brushes.Black);
-        TextSize = new Size(text.WidthIncludingTrailingWhitespace + fontSize * 0.4, Math.Max(text.Height, TextMark.LineHeight(fontSize)));
+        TextSize = DimensionTextBox.SizeOf(mark.Text, mark.FontSize);
         TextAngle = mark.TextAngle;
-        var radians = TextAngle * Math.PI / 180;
-        TextX = new Vector(Math.Cos(radians), Math.Sin(radians));
-        TextY = new Vector(-Math.Sin(radians), Math.Cos(radians));
+        TextX = DimensionTextBox.XFor(TextAngle);
+        TextY = new Vector(-TextX.Y, TextX.X);
 
         var middle = P1 + Along * (Length / 2);
         if (mark.TextAt is { } at)
@@ -353,19 +513,12 @@ internal sealed class DimensionLayout
     /// <summary>The angle of the dimension line in degrees, for snapping the text to it.</summary>
     public double LineAngle => Math.Atan2(Along.Y, Along.X) * 180 / Math.PI;
 
-    /// <summary>The corners of the text's box, grown by <paramref name="padding"/>.</summary>
-    public Point[] TextCorners(double padding)
-    {
-        var x = TextX * (TextSize.Width / 2 + padding);
-        var y = TextY * (TextSize.Height / 2 + padding);
-        return [TextCentre - x - y, TextCentre + x - y, TextCentre + x + y, TextCentre - x + y];
-    }
+    public DimensionTextBox TextBox => new(TextCentre, TextSize, TextAngle);
 
-    public bool TextContains(Point point, double padding)
-    {
-        var offset = point - TextCentre;
-        return Math.Abs(offset * TextX) <= TextSize.Width / 2 + padding && Math.Abs(offset * TextY) <= TextSize.Height / 2 + padding;
-    }
+    /// <summary>The corners of the text's box, grown by <paramref name="padding"/>.</summary>
+    public Point[] TextCorners(double padding) => TextBox.Corners(padding);
+
+    public bool TextContains(Point point, double padding) => TextBox.Contains(point, padding);
 
     /// <summary>
     /// Where text dragged to <paramref name="centre"/> should go: onto the dimension line (or its continuation) if
@@ -401,47 +554,14 @@ internal sealed class DimensionLayout
         var area = new Rect(LineFrom, LineTo);
         area.Union(TextCentre);
         area.Inflate(TextSize.Width + TextSize.Height, TextSize.Width + TextSize.Height);
-
-        var text = new StreamGeometry();
-        using (var context = text.Open())
-        {
-            var corners = TextCorners(_mark.LineWidth);
-            context.BeginFigure(corners[0], isFilled: true, isClosed: true);
-            context.PolyLineTo(corners[1..], isStroked: false, isSmoothJoin: false);
-        }
-
-        var outside = new GeometryGroup { FillRule = FillRule.EvenOdd };
-        outside.Children.Add(new RectangleGeometry(area));
-        outside.Children.Add(text);
-        outside.Freeze();
-        return outside;
+        return TextBox.Outside(area, _mark.LineWidth);
     }
 
-    private static double Distance(Point point, Point from, Point to)
-    {
-        var span = to - from;
-        var along = span.LengthSquared > 0 ? Math.Clamp((point - from) * span / span.LengthSquared, 0, 1) : 0;
-        return (point - (from + span * along)).Length;
-    }
+    private static double Distance(Point point, Point from, Point to) => DimensionTextBox.Distance(point, from, to);
 
     /// <summary>How far the text reaches from its centre in <paramref name="direction"/> (a unit vector).</summary>
-    private double TextReach(Vector direction) =>
-        Math.Abs(TextSize.Width / 2 * (TextX * direction)) + Math.Abs(TextSize.Height / 2 * (TextY * direction));
+    private double TextReach(Vector direction) => DimensionTextBox.Reach(TextSize, TextAngle, direction);
 
     /// <summary>From the nearest point of the dimension line to the edge of the text, or null if they're touching.</summary>
-    private (Point From, Point To)? LeaderLine()
-    {
-        var from = P1 + Along * Math.Clamp(TextAlong, 0, Length);
-        var towards = from - TextCentre;
-        var x = Math.Abs(towards * TextX);
-        var y = Math.Abs(towards * TextY);
-        var scale = Math.Min(x > 1e-6 ? (TextSize.Width / 2 + 2) / x : double.MaxValue, y > 1e-6 ? (TextSize.Height / 2 + 2) / y : double.MaxValue);
-        if (scale >= 1)
-        {
-            return null;
-        }
-
-        var to = TextCentre + towards * scale;
-        return (to - from).Length > 4 ? (from, to) : null;
-    }
+    private (Point From, Point To)? LeaderLine() => TextBox.LeaderFrom(P1 + Along * Math.Clamp(TextAlong, 0, Length));
 }

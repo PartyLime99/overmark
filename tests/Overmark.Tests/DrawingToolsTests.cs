@@ -452,6 +452,80 @@ public class DrawingToolsTests
     }
 
     [Fact]
+    public void Four_clicks_place_an_angle_then_its_text_is_typed()
+    {
+        _tools.Tool = ToolKind.Angle;
+        _tools.Width = 4;
+
+        Click(100, 300); // the corner
+        Click(300, 300);
+        _tools.PointerMove(new Point(100, 100), false);
+        Assert.Equal("90°", _tools.DimensionHint?.Text); // the angle so far, while picking the second side
+        Assert.Equal([(new Point(100, 300), new Point(300, 300)), (new Point(100, 300), new Point(100, 100))], _tools.DimensionGuides);
+
+        Click(100, 100);
+        Assert.Equal([new Point(100, 300), new Point(300, 300), new Point(100, 100)], _tools.DimensionPoints);
+        _tools.PointerMove(new Point(160, 240), false);
+        Assert.IsType<AngleMark>(_tools.Preview);
+        Assert.Equal("90°  ·  click to place", _tools.DimensionHint?.Text);
+
+        Click(160, 240);
+        Assert.Equal("90°", _tools.Typing?.Text); // starts with the angle
+        Assert.Empty(_tools.DimensionPoints);
+        Assert.Empty(_committed);
+
+        _tools.SetText("90° TYP  ");
+        _tools.Finish();
+        var angle = Assert.IsType<AngleMark>(Assert.Single(_committed));
+        Assert.Equal("90° TYP", angle.Text);
+        Assert.Equal((new Point(100, 300), new Point(300, 300), new Point(100, 100), new Point(160, 240)), (angle.Vertex, angle.A, angle.B, angle.Through));
+        Assert.Equal(new StrokeStyle(Palette.Colours[0], 4), angle.Style);
+        Assert.False(_tools.HasPending);
+    }
+
+    [Fact]
+    public void Placing_an_angle_beside_the_sides_measures_what_it_leaves_of_a_straight_line()
+    {
+        _tools.Tool = ToolKind.Angle;
+        Click(100, 300);
+        Click(300, 300);
+        Click(200, 200); // 45°
+
+        Click(40, 260); // beside: between the second side and the first carried on through the corner
+        _tools.Finish();
+
+        Assert.Equal("135°", Assert.IsType<AngleMark>(Assert.Single(_committed)).Text);
+    }
+
+    [Fact]
+    public void Dragging_from_an_angles_corner_picks_its_first_side_and_shift_snaps_the_sides()
+    {
+        _tools.Tool = ToolKind.Angle;
+
+        Drag(100, 300, 300, 290, shift: true);
+        Click(190, 205, shift: true);
+
+        Assert.Equal(new Point(300, 300), _tools.DimensionPoints[1]);
+        Assert.Equal(_tools.DimensionPoints[2].X - 100, 300 - _tools.DimensionPoints[2].Y, 6); // 45°
+    }
+
+    [Fact]
+    public void An_angles_second_side_cant_be_in_line_with_the_first()
+    {
+        _tools.Tool = ToolKind.Angle;
+        Click(100, 300);
+        Click(300, 300);
+
+        Click(0, 300);
+        Click(400, 300);
+        Assert.Equal(2, _tools.DimensionPoints.Count);
+        Assert.Null(_tools.Preview);
+
+        _tools.Cancel();
+        Assert.Empty(_tools.DimensionPoints);
+    }
+
+    [Fact]
     public void Escape_drops_a_dimension_at_any_stage()
     {
         _tools.Tool = ToolKind.Dimension;

@@ -13,7 +13,8 @@ namespace Overmark.Pinning;
 
 /// <summary>
 /// A capture floating on top of everything, e.g. to keep a reference visible while working. A title strip
-/// along the top moves it (as does dragging the image), fades it, and closes it.
+/// along the top moves it (as does dragging the image), fades it, and closes it. Dragging an edge or corner resizes
+/// it, keeping the image's proportions.
 /// </summary>
 /// <remarks>
 /// It's moved by hand rather than with Windows' title-bar dragging: that dragging treats a double-click as
@@ -29,6 +30,10 @@ internal partial class PinWindow : Window
     private double _zoom = 1;
     private PixelPoint? _dragStartPointer;
     private PixelPoint _dragStartWindow;
+    private Resizing? _resizing;
+
+    /// <summary>A drag on an edge or corner: which way it grows the pin (-1, 0 or 1 on each axis), and how things started.</summary>
+    private readonly record struct Resizing(int DirX, int DirY, PixelPoint StartPointer, double StartZoom, RECT StartRect);
 
     /// <param name="at">Where to put the image's top-left pixel; null centres the pin on the screen under the mouse.</param>
     /// <param name="edit">Opens the capture in the editor, if it has a file.</param>
@@ -43,6 +48,7 @@ internal partial class PinWindow : Window
 
         CloseButton.Click += (_, _) => Close();
         SeeThrough.ValueChanged += (_, e) => Picture.Opacity = e.NewValue;
+        WireGrabZones();
 
         // Buttons and the slider handle their own clicks; a press anywhere else starts moving the pin.
         MouseLeftButtonDown += (_, _) =>
@@ -148,6 +154,67 @@ internal partial class PinWindow : Window
         x = Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - width));
         y = Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - height));
         MoveTo(x, y);
+    }
+
+    private void WireGrabZones()
+    {
+        (FrameworkElement Zone, int X, int Y)[] zones =
+        [
+            (GrabLeft, -1, 0), (GrabRight, 1, 0), (GrabTop, 0, -1), (GrabBottom, 0, 1),
+            (GrabTopLeft, -1, -1), (GrabTopRight, 1, -1), (GrabBottomLeft, -1, 1), (GrabBottomRight, 1, 1),
+        ];
+        foreach (var (zone, x, y) in zones)
+        {
+            // Handled, so the press doesn't also start moving the pin.
+            zone.MouseLeftButtonDown += (_, e) =>
+            {
+                GetWindowRect(Handle, out var rect);
+                _resizing = new Resizing(x, y, Pointer.Position, _zoom, rect);
+                zone.CaptureMouse();
+                e.Handled = true;
+            };
+            zone.MouseMove += (_, _) =>
+            {
+                if (_resizing is { } resizing && zone.IsMouseCaptured)
+                {
+                    ResizeTo(resizing, Pointer.Position);
+                }
+            };
+            zone.MouseLeftButtonUp += (_, e) =>
+            {
+                zone.ReleaseMouseCapture();
+                e.Handled = true;
+            };
+            zone.LostMouseCapture += (_, _) => _resizing = null;
+        }
+    }
+
+    /// <summary>
+    /// Zooms the image by however far the grabbed edge has moved (a corner follows whichever of its edges moved
+    /// further), keeping the opposite edges where they were.
+    /// </summary>
+    private void ResizeTo(Resizing resizing, PixelPoint pointer)
+    {
+        double zoomX = resizing.StartZoom + resizing.DirX * (pointer.X - resizing.StartPointer.X) / (double)_image.PixelWidth;
+        double zoomY = resizing.StartZoom + resizing.DirY * (pointer.Y - resizing.StartPointer.Y) / (double)_image.PixelHeight;
+        double zoom = resizing.DirX == 0 ? zoomY
+            : resizing.DirY == 0 ? zoomX
+            : Math.Abs(zoomX - resizing.StartZoom) > Math.Abs(zoomY - resizing.StartZoom) ? zoomX : zoomY;
+
+        // Snaps to 100% when close, so the capture's exact, sharp pixels are easy to get back to.
+        if (Math.Abs(zoom - 1) < 0.03)
+        {
+            zoom = 1;
+        }
+
+        _zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+        ShowAtZoom();
+        UpdateLayout();
+
+        GetWindowRect(Handle, out var rect);
+        var start = resizing.StartRect;
+        MoveTo(resizing.DirX < 0 ? start.Right - (rect.Right - rect.Left) : start.Left,
+               resizing.DirY < 0 ? start.Bottom - (rect.Bottom - rect.Top) : start.Top);
     }
 
     private void MoveTo(int x, int y) => SetWindowPos(Handle, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);

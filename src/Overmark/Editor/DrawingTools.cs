@@ -24,9 +24,12 @@ internal sealed record TypingState(string Text, Point Origin, double FontSize, C
 /// (which also picks horizontal, vertical or aligned). Shift snaps the second point to 0°, 45° or 90° from the first,
 /// like a line. Then its text is typed like the text tool's, starting with the measured length in pixels, or in the
 /// picture's <see cref="Scale"/> once a length with a unit has been typed into a dimension.
+/// The angle tool takes four: the corner, a point on each side, then where the arc goes (which also picks which of the
+/// four angles the two lines make is measured). The first point can be dragged from to the second, and Shift snaps the
+/// sides to 0°, 45° or 90°. Then its text is typed the same way, starting with the angle in degrees.
 /// Text or a dimension already drawn can have its words changed (<see cref="EditText"/>, from double-clicking it with
 /// the move tool); it's typed in the same way, and finishing it raises <see cref="Edited"/>.
-/// The eraser and move tool make no marks; the editor handles them.
+/// The eraser, eye dropper and move tool make no marks; the editor handles them.
 /// </remarks>
 internal sealed class DrawingTools
 {
@@ -45,7 +48,7 @@ internal sealed class DrawingTools
     private bool _textBoxed;
     private Point _textAnchor;
     private TextMark? _text;
-    private DimensionMark? _dimension;
+    private IDimension? _dimension;
     private string _dimensionTextWas = "";
     private Point _pointer;
     private bool _shift;
@@ -168,20 +171,63 @@ internal sealed class DrawingTools
     /// </summary>
     public Mark? Editing { get; private set; }
 
-    /// <summary>The points picked so far for a dimension that hasn't been placed yet (none, one or two).</summary>
+    /// <summary>
+    /// The points picked so far for a dimension that hasn't been placed yet (none, one or two), or an angle (its
+    /// corner, then the point on each side).
+    /// </summary>
     public IReadOnlyList<Point> DimensionPoints => _dimensionPoints;
 
     /// <summary>
-    /// After a dimension's first point, where the second would go: the pointer, or with Shift, snapped to 0°, 45° or
-    /// 90°. A guide line runs to it from the first point.
+    /// After a dimension's first point, or an angle's corner or first side, where the next point would go: the
+    /// pointer, or with Shift, snapped to 0°, 45° or 90° from the first point. A guide line runs to it.
     /// </summary>
-    public Point? DimensionGuide => _dimensionPoints.Count == 1 ? SecondDimensionPoint(_pointer, _shift) : null;
+    public Point? DimensionGuide => _dimensionPoints.Count is > 0 and < 3 && !IsPlacingDimension ? NextDimensionPoint(_pointer, _shift) : null;
 
-    /// <summary>While a dimension is being placed: what it will measure, shown beside the pointer.</summary>
-    public (string Text, Point At)? DimensionHint =>
-        _dimensionPoints.Count == 2 && Preview is DimensionMark dimension
-            ? ($"{dimension.Kind}  ·  {DimensionScale.Measured(dimension.Layout.Measured, Scale)}  ·  click to place", _pointer)
-            : null;
+    /// <summary>
+    /// The dashed guide lines shown while a dimension or angle is being picked: to where the next point would go, and
+    /// along an angle's sides.
+    /// </summary>
+    public IReadOnlyList<(Point From, Point To)> DimensionGuides
+    {
+        get
+        {
+            var guides = new List<(Point From, Point To)>();
+            if (_dimensionPoints.Count == 0)
+            {
+                return guides;
+            }
+
+            var first = _dimensionPoints[0];
+            if (_tool == ToolKind.Angle)
+            {
+                guides.AddRange(_dimensionPoints.Skip(1).Select(point => (first, point)));
+            }
+
+            if (DimensionGuide is { } next)
+            {
+                guides.Add((first, next));
+            }
+
+            return guides;
+        }
+    }
+
+    /// <summary>
+    /// While a dimension is being placed: what it will measure, shown beside the pointer. For an angle, also while its
+    /// second side is being picked.
+    /// </summary>
+    public (string Text, Point At)? DimensionHint => Preview switch
+    {
+        DimensionMark dimension when _dimensionPoints.Count == 2 =>
+            ($"{dimension.Kind}  ·  {DimensionScale.Measured(dimension.Layout.Measured, Scale)}  ·  click to place", _pointer),
+        AngleMark angle when _dimensionPoints.Count == 3 => ($"{AngleMark.Format(angle.Layout.Measured)}  ·  click to place", _pointer),
+        _ when _tool == ToolKind.Angle && _dimensionPoints.Count == 2 && DimensionGuide is { } next && AngleMark.CanMeasure(_dimensionPoints[0], _dimensionPoints[1], next) =>
+            (AngleMark.Format(AngleMark.Between(_dimensionPoints[0], _dimensionPoints[1], next)), _pointer),
+        _ => null,
+    };
+
+    /// <summary>True once all of a dimension's or angle's points are picked, and it's waiting to be placed.</summary>
+    private bool IsPlacingDimension => _dimensionPoints.Count == (_tool == ToolKind.Angle ? 3 : 2);
 
     /// <summary>True if something is part-done: a mark being dragged, a curve waiting to be bent, a crop box, text being typed, or a dimension.</summary>
     public bool HasPending => _drawing || _bending || CropBox is not null || Typing is not null || _dimensionPoints.Count > 0;
@@ -218,7 +264,10 @@ internal sealed class DrawingTools
             case ToolKind.Dimension when !wasDimension:
                 PickDimensionPoint(point, shift);
                 return;
-            case ToolKind.Dimension or ToolKind.Eraser or ToolKind.Move:
+            case ToolKind.Angle when !wasDimension:
+                PickAnglePoint(point, shift);
+                return;
+            case ToolKind.Dimension or ToolKind.Angle or ToolKind.Eraser or ToolKind.Move or ToolKind.Eyedropper:
                 return;
         }
 
@@ -269,14 +318,14 @@ internal sealed class DrawingTools
             return;
         }
 
-        // Dragging from the first point to the second picks both in one go.
+        // Dragging from the first point to the second picks both in one go (for an angle, its corner and first side).
         if (_pressingDimension)
         {
             _pressingDimension = false;
             if (_dimensionPoints.Count == 1 && (point - _dimensionPoints[0]).Length > _dragThreshold)
             {
                 _pointer = point;
-                _dimensionPoints.Add(SecondDimensionPoint(point, shift));
+                _dimensionPoints.Add(NextDimensionPoint(point, shift));
                 ShowPlacingDimension();
             }
 
@@ -325,7 +374,7 @@ internal sealed class DrawingTools
         {
             ShowDrawing(shift);
         }
-        else if (_dimensionPoints.Count == 1)
+        else if (_dimensionPoints.Count > 0 && !IsPlacingDimension)
         {
             PreviewChanged?.Invoke();
         }
@@ -336,7 +385,7 @@ internal sealed class DrawingTools
     {
         if (_dimension is { } dimension)
         {
-            ShowDimensionTyping(dimension with { Text = text });
+            ShowDimensionTyping((IDimension)dimension.WithText(text));
         }
         else if (_text is { } typed)
         {
@@ -362,7 +411,7 @@ internal sealed class DrawingTools
                 _textAnchor = new Point(text.Position.X, text.Position.Y + TextMark.LineHeight(text.FontSize) / 2);
                 ShowTyping(text);
                 break;
-            case DimensionMark dimension:
+            case IDimension dimension:
                 Editing = mark;
                 _dimensionTextWas = dimension.Text;
                 ShowDimensionTyping(dimension);
@@ -425,11 +474,12 @@ internal sealed class DrawingTools
 
         Mark? finished = (_text, _dimension) switch
         {
-            (_, { } dimension) when dimension.Text.TrimEnd() is var text => dimension with
+            (_, DimensionMark dimension) when dimension.Text.TrimEnd() is var text => dimension with
             {
                 Text = text,
                 SetsScale = text == _dimensionTextWas.TrimEnd() ? dimension.SetsScale : DimensionScale.FromText(text, dimension.Layout.Measured) is not null,
             },
+            (_, { } angle) => angle.WithText(angle.Text.TrimEnd()),
             ({ } text, _) when text.Text.TrimEnd() is { Length: > 0 } trimmed => text with { Text = trimmed },
             _ => null,
         };
@@ -474,7 +524,7 @@ internal sealed class DrawingTools
                 _pressingDimension = true;
                 break;
             case 1:
-                var second = SecondDimensionPoint(point, shift);
+                var second = NextDimensionPoint(point, shift);
                 if ((second - _dimensionPoints[0]).Length >= MinimumSize)
                 {
                     _dimensionPoints.Add(second);
@@ -494,11 +544,41 @@ internal sealed class DrawingTools
     }
 
     /// <summary>
-    /// Where a dimension's second point goes for the pointer at <paramref name="point"/>: right there, or with Shift,
-    /// snapped to 0°, 45° or 90° from the first point. Shift doesn't affect the third click, as the dimension line's
-    /// direction is already set by what it measures.
+    /// Picks an angle's corner, then a point on each side, which must be somewhere else and (for the second side) not
+    /// in line with the first; then the fourth click places it.
     /// </summary>
-    private Point SecondDimensionPoint(Point point, bool shift) =>
+    private void PickAnglePoint(Point point, bool shift)
+    {
+        _pointer = point;
+        var next = _dimensionPoints.Count is 1 or 2 ? NextDimensionPoint(point, shift) : point;
+        switch (_dimensionPoints.Count)
+        {
+            case 0:
+                _dimensionPoints.Add(point);
+                _pressingDimension = true;
+                break;
+            case 1 when (next - _dimensionPoints[0]).Length >= MinimumSize:
+            case 2 when AngleMark.CanMeasure(_dimensionPoints[0], _dimensionPoints[1], next):
+                _dimensionPoints.Add(next);
+                break;
+            case 3:
+                // Then its text is typed, starting with the angle.
+                var placed = PlacingAngle(point);
+                _dimensionPoints.Clear();
+                _dimensionTextWas = AngleMark.Format(placed.Layout.Measured);
+                ShowDimensionTyping(placed with { Text = _dimensionTextWas });
+                return;
+        }
+
+        ShowPlacingDimension();
+    }
+
+    /// <summary>
+    /// Where a dimension's second point (or an angle's sides) goes for the pointer at <paramref name="point"/>: right
+    /// there, or with Shift, snapped to 0°, 45° or 90° from the first point (the angle's corner). Shift doesn't affect
+    /// the click that places it, as that's where the dimension line goes.
+    /// </summary>
+    private Point NextDimensionPoint(Point point, bool shift) =>
         shift ? MarkGeometry.SnapAngle(_dimensionPoints[0], point) : point;
 
     private DimensionMark PlacingDimension(Point through)
@@ -507,17 +587,20 @@ internal sealed class DrawingTools
         return new DimensionMark(new StrokeStyle(_colour, _width), a, b, through, DimensionMark.KindFor(a, b, through), "");
     }
 
+    private AngleMark PlacingAngle(Point through) =>
+        new(new StrokeStyle(_colour, _width), _dimensionPoints[0], _dimensionPoints[1], _dimensionPoints[2], through, "");
+
     private void ShowPlacingDimension()
     {
-        Preview = _dimensionPoints.Count == 2 ? PlacingDimension(_pointer) : null;
+        Preview = !IsPlacingDimension ? null : _tool == ToolKind.Angle ? PlacingAngle(_pointer) : PlacingDimension(_pointer);
         PreviewChanged?.Invoke();
     }
 
     /// <summary>The text box goes exactly over where the dimension draws its text, turned with it if it's been turned.</summary>
-    private void ShowDimensionTyping(DimensionMark dimension)
+    private void ShowDimensionTyping(IDimension dimension)
     {
         _dimension = dimension;
-        Preview = dimension;
+        Preview = (Mark)dimension;
         var layout = dimension.Layout;
         var formatted = TextMark.Format(dimension.Text, dimension.FontSize, Brushes.Black);
         var height = Math.Max(formatted.Height, TextMark.LineHeight(dimension.FontSize));
@@ -541,7 +624,7 @@ internal sealed class DrawingTools
         }
         else if (_dimension is { } dimension)
         {
-            ShowDimensionTyping(dimension with { Style = new StrokeStyle(colour ?? dimension.Style.Color, width ?? dimension.Style.Width) });
+            ShowDimensionTyping((IDimension)((Mark)dimension with { Style = new StrokeStyle(colour ?? dimension.Style.Color, width ?? dimension.Style.Width) }));
         }
         else if (_dimensionPoints.Count > 0)
         {

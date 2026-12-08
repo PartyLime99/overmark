@@ -38,30 +38,31 @@ The video is saved as an MP4 (no sound) next to your screenshots and copied to t
 
 Click the preview after a capture to draw on it. Double-clicking Overmark's tray icon, or starting Overmark from the Start menu, brings up the editor; if you haven't captured anything yet, it says how to. **Edit last capture** in the tray menu opens the last capture, and `Overmark.exe --edit <file>` opens any image.
 
-To mark up an image from somewhere else, press **Ctrl+O** (or the **+** at the top of Today), **paste** it with Ctrl+V (a picture copied from a browser or another app, or an image file copied in File Explorer), or **drop** it on the editor. A pasted picture is saved as a new PNG in your screenshots folder. An image file opens as it is, and Save writes back over it in its own format (a JPEG stays a JPEG), except for kinds the editor can't write back, such as GIF or WebP, which open as a PNG copy in your screenshots folder. Photos are turned the right way up.
+To mark up an image from somewhere else, press **Ctrl+O** (or the **+** at the top of Recent), **paste** it with Ctrl+V (a picture copied from a browser or another app, or an image file copied in File Explorer), or **drop** it on the editor. A pasted picture is saved as a new PNG in your screenshots folder. An image file opens as it is, and Save writes back over it in its own format (a JPEG stays a JPEG), except for kinds the editor can't write back, such as GIF or WebP, which open as a PNG copy in your screenshots folder. Photos are turned the right way up.
 
-Down the left side is **Today**: everything you've captured (or opened, or pasted) today, newest first. Click a screenshot to switch to it, or a recording to play it. Unsaved marks aren't lost when you switch: they're kept as a draft (tagged *Unsaved* in the list) and are there when you come back. The **x** on a capture takes it off the list (the file stays put), asking first if it has unsaved changes; closing the one you're editing moves on to the next. **Open folder** shows the capture in File Explorer, and the button at the left of the title bar hides or shows the list.
+Down the left side is **Recent**: everything you've captured (or opened, or pasted) today, newest first. Settings can make it go back further, up to a month. Click a screenshot to switch to it, or a recording to play it. Unsaved marks aren't lost when you switch: they're kept as a draft (tagged *Unsaved* in the list) and are there when you come back. The **x** on a capture takes it off the list (the file stays put), asking first if it has unsaved changes; closing the one you're editing moves on to the next. **Open folder** shows the capture in File Explorer, and the button at the left of the title bar hides or shows the list.
 
 Marks stay **editable for a day**: reopen a capture within 24 hours of editing it and its marks can still be moved, reshaped, recoloured, made thicker or thinner, erased and have their text changed, even after saving. (The PNG always has them flattened in, for sharing.)
 
-Everything for drawing is in the dock along the bottom: undo and redo, the tools, the **loaded pen** (a sample of what the next mark will look like), the colours and the thickness slider, with a small dot and a large one either side of it that make it 1 px thinner or thicker. Pick the colour and thickness **first**; they apply to the next mark only (to change a mark you've already drawn, select it with the move tool, below). Line, Arrow and Curve share one dock button, as do Rectangle and Circle, and Solid box and Pixelate: it shows the one you used last, and clicking it again opens a small menu with the others (their keys work as always).
+Everything for drawing is in the dock along the bottom: undo and redo, the tools, the **loaded pen** (a sample of what the next mark will look like), the colours and the thickness slider, with a small dot and a large one either side of it that make it 1 px thinner or thicker. Pick the colour and thickness **first**; they apply to the next mark only (to change a mark you've already drawn, select it with the move tool, below). Line, Arrow and Curve share one dock button, as do Rectangle and Circle, Solid box and Pixelate, and Dimension and Angle: it shows the one you used last, and clicking it again opens a small menu with the others (their keys work as always).
 
 | Key | Tool or action |
 |---|---|
 | P / L / A / C / R / O / H / T | Freehand, Line, Arrow, Curve, Rectangle, Circle, Highlighter, Text |
 | M / Shift+M | Redact with a solid box / pixelated blocks |
-| D | Dimension |
+| D / Shift+D | Dimension / Angle |
 | V | Move: select a mark and drag it, or drag its handles to reshape it; Shift+click or Ctrl+click, or drag a box, to select several; arrow keys nudge, Delete removes; double-click text to change it |
 | Ctrl+A | Select every mark |
 | E / X | Eraser (removes whole marks) / Crop (drag a box, then Enter) |
 | B / Shift+B | Remove the white background / all pure white (makes it see-through) |
-| I | Remove a colour: click it on the picture (Shift+click: everywhere) |
-| Shift (while drawing) | Straight angles for lines, arrows, curves and a dimension's two points; squares and circles; straight highlighter |
+| I | Eye dropper: click the picture to load the pen with that colour, then carry on with the tool you had |
+| Shift+I | Remove a colour: click it on the picture (Shift+click: everywhere) |
+| Shift (while drawing) | Straight angles for lines, arrows, curves, a dimension's two points and an angle's sides; squares and circles; straight highlighter |
 | 1–8, 9 | The palette colours; your custom colour |
 | [ / ] | Thinner / thicker (Shift: by 5), like the dots either side of the slider |
-| Enter / Esc | Finish a curve, crop, text or dimension / drop it and go back to the move tool |
+| Enter / Esc | Finish a curve, crop, text, dimension or angle / drop it and go back to the move tool |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| Ctrl+C | Copy the marks you picked or drew last; or the picture, once you've clicked its tile in Today or an empty spot on it with the move tool (the **Copy** button always copies the picture) |
+| Ctrl+C | Copy the marks you picked or drew last; or the picture, once you've clicked its tile in Recent or an empty spot on it with the move tool (the **Copy** button always copies the picture) |
 | Ctrl+V | Paste copied marks onto this capture (a step down and right each time); or open a copied picture or image file |
 | Ctrl+O / Ctrl+S | Open an image / save over the capture file |
 | Ctrl+0 / Ctrl+1 / Ctrl+scroll | Fit / actual size / zoom |
@@ -74,17 +75,19 @@ To **hide** names, email addresses, figures and the like, pick a redact tool and
 
 To add a **dimension** (like SolidWorks' smart dimension), pick the dimension tool (D) and click the two points to measure between (hold Shift to keep them level, upright or at 45°). Then move the pointer: above or below the points gives a horizontal dimension, to the left or right a vertical one, and anywhere else an aligned one (the true distance). Click to place it, type the text (it starts as the length in pixels, selected so typing replaces it) and press Enter. Text too long for the gap moves just outside the line by itself.
 
+To measure an **angle**, pick the angle tool (Shift+D, or from the same flyout as the dimension tool) and click the corner, then a point on each side (or drag from the corner along the first side; hold Shift to keep a side level, upright or at 45°). Then move the pointer: the arc goes through it, and whichever of the four angles the two lines make it's in is the one measured, so moving round past a side gives you 180° less. Click to place it, type the text (it starts as the angle in degrees, such as `37.5°`) and press Enter. Where the arc reaches past the points you picked, the sides are carried out to it with extension lines.
+
 To measure in **real units**, type a length with a unit into one dimension, such as `50 mm` or `2.5 in` (mm, cm, m, µm, in, ft, " and ' all work). That sets the picture's scale: the other dimensions that still showed their length in pixels show it in that unit instead, to as many decimal places as you typed, and new ones start that way. The pill above the picture shows the scale (e.g. *1 mm = 4.28 px*) while the dimension tool is picked. Typing a length into another dimension changes the scale, and deleting that dimension (or changing its text to something that isn't a length) goes back to pixels. Text you've typed yourself is never changed.
 
 To **move** marks, pick the move tool (V). Click a mark to select it and drag it; the arrow keys nudge it and Delete removes it. To select **several**, Shift+click or Ctrl+click them (again takes one out), drag a box from an empty spot round the marks you want (only marks wholly inside it; Shift or Ctrl adds to what's selected), or press Ctrl+A for all of them. Dragging any of them moves them all, and the arrow keys, Delete, colours and thickness change them all; click one of them without dragging to select just it. A mark selected on its own shows small square **handles** where it can be reshaped: drag the ends of a line or arrow, the ends or middle of a curve (to bend it again), the corners and sides of a rectangle, circle or redact box (Shift on a corner keeps it square), or a dimension's two measured points (a dimension still showing its measured length measures again). While it's selected, picking a colour or thickness changes it (the dots, [ and ] step from its own thickness). **Double-click** text, or a dimension, to change what it says: type, then press Enter (Esc leaves it as it was). For a dimension, drag its text to put it anywhere (near the line it snaps on; elsewhere it gets a leader line), drag the round handle above the text to turn it (Shift turns it freely), drag the dimension line to move it in or out, or drag an extension line to move the whole thing. Other tools never move marks, so you can draw on top of them.
 
-To **copy** marks, select them (or just draw one) and press **Ctrl+C**, then **Ctrl+V** to paste them onto this capture or another one, even in another editor window. The copies land a little down and to the right, as they were arranged, selected so you can drag them into place; pasting again puts the next copies a step further on, always inside the picture. A pasted dimension measures in the picture it's pasted on, and never sets that picture's scale. Ctrl+C copies the whole picture again once you click its tile in Today, or an empty spot on it with the move tool (or press Esc to let go of the selection); the **Copy** button always copies the picture.
+To **copy** marks, select them (or just draw one) and press **Ctrl+C**, then **Ctrl+V** to paste them onto this capture or another one, even in another editor window. The copies land a little down and to the right, as they were arranged, selected so you can drag them into place; pasting again puts the next copies a step further on, always inside the picture. A pasted dimension measures in the picture it's pasted on, and never sets that picture's scale. Ctrl+C copies the whole picture again once you click its tile in Recent, or an empty spot on it with the move tool (or press Esc to let go of the selection); the **Copy** button always copies the picture.
 
 To lift a picture off a white background (a CAD model, say), click the **checkerboard** button in the dock and pick **Background** (or press B). Pure white that touches the edges of the picture becomes see-through, shown as a checkerboard; white inside the picture, like a label, stays. To take the white inside too (holes, enclosed areas), pick **All white** (Shift+B) instead: every pure white pixel goes. Either way, the edges next to it are softened, so they don't leave a white fringe on a dark background. Saving keeps the transparency (PNG), and copying puts it on the clipboard for apps that take PNG, such as Word and PowerPoint. Ctrl+Z brings the white back.
 
-For a background that isn't white, pick **Pick a colour** (I) from the same flyout, then click the colour on the picture (a magnifier shows the pixels under the pointer and the colour's hex code): the patch of that exact colour you clicked becomes see-through (hold Shift to take that colour everywhere), with the edges next to it softened in the same way. Esc cancels the pick.
+For a background that isn't white, pick **Pick a colour** (Shift+I) from the same flyout, then click the colour on the picture (a magnifier shows the pixels under the pointer and the colour's hex code): the patch of that exact colour you clicked becomes see-through (hold Shift to take that colour everywhere), with the edges next to it softened in the same way. Esc cancels the pick.
 
-The **Pin** button in the title bar floats the image on top of everything. To drop a capture into an email, chat or folder, drag the preview that pops up after capturing. The **bin** button deletes the capture: after you confirm, the file goes to the Recycle Bin and the editor moves on to the next capture in Today (or shows none, if that was the last).
+The **Pin** button in the title bar floats the image on top of everything. To drop a capture into an email, chat or folder, drag the preview that pops up after capturing. The **bin** button deletes the capture: after you confirm, the file goes to the Recycle Bin and the editor moves on to the next capture in Recent (or shows none, if that was the last).
 
 ## Pins
 
@@ -101,6 +104,7 @@ Open **Settings…** from the tray menu (or Settings on the capture toolbar):
 - **Save folder** and **file name pattern**, with a live example.
 - **Recording:** frames a second, and whether the mouse pointer shows.
 - **How long the preview stays** in the corner (0 shows a plain notification instead).
+- **How far back Recent goes** in the editor: today (the default), 3 days, a week, 2 weeks or a month.
 - **Start with Windows** and **check for updates automatically**.
 
 Everything is stored in `%AppData%\Overmark\settings.json`, which can also be edited by hand (changes apply when it's saved). The log is in `%AppData%\Overmark\logs`.

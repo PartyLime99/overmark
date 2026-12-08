@@ -9,10 +9,13 @@ internal enum MoveGrip
     /// <summary>The whole mark (for a dimension, by an extension line), or every selected mark.</summary>
     Whole,
 
-    /// <summary>A dimension's text, which moves on its own.</summary>
+    /// <summary>A dimension's (or angle's) text, which moves on its own.</summary>
     DimensionText,
 
-    /// <summary>A dimension's line, which moves in or out while the measured points stay put.</summary>
+    /// <summary>
+    /// A dimension's line, which moves in or out while the measured points stay put; or an angle's arc, which moves in
+    /// or out and round to measure another of the four angles.
+    /// </summary>
     DimensionLine,
 
     /// <summary>The round handle that turns a dimension's text.</summary>
@@ -31,7 +34,8 @@ internal enum MoveGrip
 /// that end (and a curve's middle bends it), a box's corners and sides resize it, and a dimension's measured points
 /// move. For a dimension, dragging its text moves just the text (snapping onto the dimension line when it's close),
 /// the round handle above the text turns it, dragging the dimension line moves it in or out, and dragging an extension
-/// line moves the whole dimension. Double-clicking text (or a dimension) is for changing its words, which the editor
+/// line moves the whole dimension. An angle works the same way, with its corner and sides' points as handles and its
+/// arc as the dimension line. Double-clicking text (or a dimension) is for changing its words, which the editor
 /// does with <see cref="DrawingTools.EditText"/>. Marks pasted from the clipboard land selected. Each drag, nudge,
 /// recolour, change of thickness, delete or paste is one undo step, however many marks it changes. No UI, so it can
 /// be unit tested.
@@ -82,7 +86,7 @@ internal sealed class MoveTool
 
     /// <summary>Where the round handle for turning a selected dimension's text is, or null.</summary>
     public Point? RotateHandle =>
-        SelectedMark is DimensionMark { Text.Length: > 0 } dimension ? HandleFor(dimension.Layout) : null;
+        SelectedMark is IDimension { Text.Length: > 0 } dimension ? HandleFor(dimension.Layout) : null;
 
     /// <summary>The handle's radius, in image pixels.</summary>
     public double HandleRadius => 6 * DipSize;
@@ -104,7 +108,7 @@ internal sealed class MoveTool
     /// double-click just takes hold of.)
     /// </summary>
     public Mark? TextAt(Point point) =>
-        Find(point) is { Grip: not (MoveGrip.TextAngle or MoveGrip.Handle) } hit && _document.Marks[hit.Index] is (TextMark or DimensionMark) and var mark
+        Find(point) is { Grip: not (MoveGrip.TextAngle or MoveGrip.Handle) } hit && _document.Marks[hit.Index] is (TextMark or IDimension) and var mark
             ? mark
             : null;
 
@@ -192,9 +196,9 @@ internal sealed class MoveTool
         var (index, original) = drag.Marks[0];
         var moved = (drag.Grip, original) switch
         {
-            (MoveGrip.DimensionText, DimensionMark dimension) => MoveText(dimension, offset),
-            (MoveGrip.DimensionLine, DimensionMark dimension) => MoveLine(dimension, offset),
-            (MoveGrip.TextAngle, DimensionMark dimension) => Turn(dimension, point, shift),
+            (MoveGrip.DimensionText, IDimension dimension) => MoveText(dimension, offset),
+            (MoveGrip.DimensionLine, IDimension dimension) => MoveLine(dimension, offset),
+            (MoveGrip.TextAngle, IDimension dimension) => Turn(dimension, point, shift),
             (MoveGrip.Handle, var mark) when drag.Handle is { } handle => Reshape(mark, handle.Handle, handle.At + offset, shift),
             _ => original.MovedBy(offset),
         };
@@ -314,36 +318,49 @@ internal sealed class MoveTool
     }
 
     /// <summary>
-    /// The mark with a handle dragged to <paramref name="to"/>. A dimension whose text says what it measured (it
-    /// hasn't been typed over) is measured again, so its text keeps up.
+    /// The mark with a handle dragged to <paramref name="to"/>. A dimension or angle whose text says what it measured
+    /// (it hasn't been typed over) is measured again, so its text keeps up.
     /// </summary>
     private Mark Reshape(Mark mark, ShapeHandle handle, Point to, bool shift)
     {
         var reshaped = mark.Reshaped(handle, to, shift);
-        if (mark is DimensionMark dimension && reshaped is DimensionMark changed && _document.ShowsMeasurement(dimension))
+        return (mark, reshaped) switch
         {
-            return changed with { Text = DimensionScale.Measured(changed.Layout.Measured, _document.Scale) };
-        }
-
-        return reshaped;
+            (DimensionMark dimension, DimensionMark changed) when _document.ShowsMeasurement(dimension) =>
+                changed with { Text = DimensionScale.Measured(changed.Layout.Measured, _document.Scale) },
+            (AngleMark { ShowsMeasurement: true }, AngleMark changed) => changed with { Text = AngleMark.Format(changed.Layout.Measured) },
+            _ => reshaped,
+        };
     }
 
-    /// <summary>Text dragged near the dimension line snaps onto it; anywhere else it stays where it's put.</summary>
-    private DimensionMark MoveText(DimensionMark dimension, Vector offset)
+    /// <summary>Text dragged near the dimension line (or arc) snaps onto it; anywhere else it stays where it's put.</summary>
+    private Mark MoveText(IDimension dimension, Vector offset)
     {
         var layout = dimension.Layout;
-        return dimension with { TextAt = layout.SnapText(layout.TextCentre + offset, 8 * DipSize) };
+        return dimension.WithTextAt(layout.SnapText(layout.TextCentre + offset, 8 * DipSize));
     }
 
-    /// <summary>The dimension line moves in or out; text that's been placed goes with it.</summary>
-    private static DimensionMark MoveLine(DimensionMark dimension, Vector offset)
+    /// <summary>
+    /// The dimension line moves in or out (an angle's arc, in or out and round); text that's been placed goes with it.
+    /// An angle whose text says what it measured says what it measures now, as the arc can move to another angle.
+    /// </summary>
+    private static Mark MoveLine(IDimension dimension, Vector offset)
     {
-        var moved = dimension with { Through = dimension.Through + offset };
-        return moved.TextAt is { } at ? moved with { TextAt = at + (moved.Layout.Middle - dimension.Layout.Middle) } : moved;
+        var moved = (IDimension)dimension.WithThrough(dimension.Through + offset);
+        if (moved.TextAt is { } at)
+        {
+            moved = (IDimension)moved.WithTextAt(at + (moved.Layout.Middle - dimension.Layout.Middle));
+        }
+
+        return (dimension, moved) switch
+        {
+            (AngleMark { ShowsMeasurement: true }, AngleMark angle) => angle with { Text = AngleMark.Format(angle.Layout.Measured) },
+            _ => (Mark)moved,
+        };
     }
 
     /// <summary>The text turns to face the pointer, snapping to level, upright and the line's angle unless Shift is held.</summary>
-    private static DimensionMark Turn(DimensionMark dimension, Point pointer, bool shift)
+    private static Mark Turn(IDimension dimension, Point pointer, bool shift)
     {
         var layout = dimension.Layout;
         var towards = pointer - layout.TextCentre;
@@ -353,10 +370,10 @@ internal sealed class MoveTool
             angle = DimensionMark.SnapAngle(angle, layout.LineAngle);
         }
 
-        return dimension with { TextAngle = Math.Round(angle, 1) };
+        return dimension.WithTextAngle(Math.Round(angle, 1));
     }
 
-    private Point HandleFor(DimensionLayout layout) => layout.TextCentre - layout.TextY * (layout.TextSize.Height / 2 + 18 * DipSize);
+    private Point HandleFor(IDimensionLayout layout) => layout.TextCentre - layout.TextY * (layout.TextSize.Height / 2 + 18 * DipSize);
 
     /// <summary>How far <paramref name="area"/> has to move to be inside the crop (to its top or left edge, where it's too big to fit).</summary>
     private Vector IntoCrop(Rect area)
@@ -395,7 +412,7 @@ internal sealed class MoveTool
         var marks = _document.Marks;
         for (var i = marks.Count - 1; i >= 0; i--)
         {
-            if (marks[i] is DimensionMark dimension)
+            if (marks[i] is IDimension dimension)
             {
                 MoveGrip? grip = dimension.Layout.PartAt(point, Reach) switch
                 {

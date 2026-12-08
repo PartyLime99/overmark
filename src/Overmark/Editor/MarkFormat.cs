@@ -33,7 +33,7 @@ internal sealed class MarkData
     /// <summary>For a dimension: Horizontal, Vertical or Aligned.</summary>
     public string? Kind { get; set; }
 
-    /// <summary>For a dimension whose text was moved: where it was put.</summary>
+    /// <summary>For a dimension (or angle) whose text was moved: where it was put.</summary>
     public double[]? TextAt { get; set; }
 
     public double TextAngle { get; set; }
@@ -104,6 +104,13 @@ internal static class MarkFormat
                 data.TextAngle = m.TextAngle;
                 data.Scale = m.SetsScale;
                 break;
+            case AngleMark m:
+                data.Type = "angle";
+                data.Points = Flatten([m.Vertex, m.A, m.B, m.Through]);
+                data.Text = m.Text;
+                data.TextAt = m.TextAt is { } angleTextAt ? [angleTextAt.X, angleTextAt.Y] : null;
+                data.TextAngle = m.TextAngle;
+                break;
             default:
                 throw new NotSupportedException($"Can't keep a {mark.GetType().Name}");
         }
@@ -135,6 +142,8 @@ internal static class MarkFormat
             "dimension" when points.Count == 3 && Enum.TryParse<DimensionKind>(data.Kind, out var kind) && Enum.IsDefined(kind) =>
                 new DimensionMark(
                     style, points[0], points[1], points[2], kind, data.Text ?? "", Points(data.TextAt) is [var at] ? at : null, data.TextAngle, data.Scale),
+            "angle" when points.Count == 4 && AngleMark.CanMeasure(points[0], points[1], points[2]) =>
+                new AngleMark(style, points[0], points[1], points[2], points[3], data.Text ?? "", Points(data.TextAt) is [var angleAt] ? angleAt : null, data.TextAngle),
             _ => null,
         };
     }

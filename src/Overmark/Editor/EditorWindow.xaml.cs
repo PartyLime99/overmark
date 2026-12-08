@@ -28,6 +28,7 @@ internal partial class EditorWindow : Window
     private static readonly ToolKind[] LineTools = [ToolKind.Line, ToolKind.Arrow, ToolKind.Curve];
     private static readonly ToolKind[] ShapeTools = [ToolKind.Rectangle, ToolKind.Ellipse];
     private static readonly ToolKind[] RedactTools = [ToolKind.Redact, ToolKind.Pixelate];
+    private static readonly ToolKind[] MeasureTools = [ToolKind.Dimension, ToolKind.Angle];
 
     /// <summary>The tool's name and a one-line reminder of how it works, for the pill above the picture.</summary>
     private static readonly Dictionary<ToolKind, (string Name, string Hint)> ToolHints = new()
@@ -44,8 +45,10 @@ internal partial class EditorWindow : Window
         [ToolKind.Pixelate] = ("Pixelate", "drag a box over what to hide, to blur it into blocks · thickness sets the block size · Shift makes a square"),
         [ToolKind.Text] = ("Text", "click and type · Shift+Enter for a new line · size is 4 × thickness"),
         [ToolKind.Dimension] = ("Dimension", "click two points, then move to pick H, V or aligned and click · type a length (50 mm) to set the scale"),
+        [ToolKind.Angle] = ("Angle", "click the corner, then a point on each side · move to pick which angle and click · Shift snaps the sides"),
         [ToolKind.Eraser] = ("Eraser", "click or drag across marks to remove them"),
         [ToolKind.Crop] = ("Crop", "drag a box, then press Enter"),
+        [ToolKind.Eyedropper] = ("Eye dropper", "click the picture to load the pen with that colour · then back to the tool you had"),
     };
 
     /// <summary>Stands in for the picture while no capture is open; it isn't shown.</summary>
@@ -65,13 +68,18 @@ internal partial class EditorWindow : Window
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private readonly HoverFlyouts _flyouts = new();
 
-    // Pick a colour (I): the next click on the picture says which colour goes, rather than drawing.
+    // Pick a colour (Shift+I): the next click on the picture says which colour goes, rather than drawing.
     private bool _pickingColour;
     private bool _pickedOnPointerDown;
     private ToolKind _lastDrawingTool = ToolKind.Arrow;
     private ToolKind _lastLineTool = ToolKind.Arrow;
     private ToolKind _lastShapeTool = ToolKind.Rectangle;
     private ToolKind _lastRedactTool = ToolKind.Redact;
+    private ToolKind _lastMeasureTool = ToolKind.Dimension;
+    private ToolKind _toolBeforeDropper = ToolKind.Move;
+
+    // The picture's colours for the eye dropper, made when it's first needed and dropped whenever the picture changes.
+    private ColourSampler? _sampler;
     private bool _syncingTools;
     private Color? _customColour;
     private double _zoom = 1;
@@ -88,7 +96,7 @@ internal partial class EditorWindow : Window
     private string? _pasted;
     private int _pastes;
 
-    // Today's captures down the left side, with thumbnails kept between refreshes of the list.
+    // Recent captures down the left side, with thumbnails kept between refreshes of the list.
     private readonly CaptureHistory? _history;
     private readonly Action<string>? _switchTo;
     private readonly Action<string>? _closeCapture;
@@ -150,8 +158,10 @@ internal partial class EditorWindow : Window
             [ToolKind.Pixelate] = PixelateTool,
             [ToolKind.Text] = TextTool,
             [ToolKind.Dimension] = DimensionTool,
+            [ToolKind.Angle] = AngleTool,
             [ToolKind.Eraser] = EraserTool,
             [ToolKind.Crop] = CropTool,
+            [ToolKind.Eyedropper] = EyedropperTool,
         };
         foreach (var (tool, button) in _toolButtons)
         {
@@ -167,6 +177,7 @@ internal partial class EditorWindow : Window
         SetUpFlyout(LinesGroup, LinesFlyout, LineTools, () => _lastLineTool);
         SetUpFlyout(ShapesGroup, ShapesFlyout, ShapeTools, () => _lastShapeTool);
         SetUpFlyout(RedactGroup, RedactFlyout, RedactTools, () => _lastRedactTool);
+        SetUpFlyout(MeasureGroup, MeasureFlyout, MeasureTools, () => _lastMeasureTool);
 
         _customSwatch = BuildSwatches();
         ThicknessSlider.ValueChanged += (_, e) => SetThickness(e.NewValue);
@@ -221,6 +232,7 @@ internal partial class EditorWindow : Window
         {
             DrawingLayer.EraserAt = null;
             Loupe.Hide();
+            DrawingLayer.Dropper = null;
         };
         Scroller.PreviewMouseWheel += OnMouseWheel;
         PreviewKeyDown += OnKeyDown;
@@ -391,6 +403,10 @@ internal partial class EditorWindow : Window
         {
             _lastRedactTool = tool;
         }
+        else if (MeasureTools.Contains(tool))
+        {
+            _lastMeasureTool = tool;
+        }
 
         _syncingTools = true;
         try
@@ -404,6 +420,7 @@ internal partial class EditorWindow : Window
             LinesGroup.IsChecked = LineTools.Contains(tool);
             ShapesGroup.IsChecked = ShapeTools.Contains(tool);
             RedactGroup.IsChecked = RedactTools.Contains(tool);
+            MeasureGroup.IsChecked = MeasureTools.Contains(tool);
         }
         finally
         {
@@ -412,6 +429,7 @@ internal partial class EditorWindow : Window
 
         LinesIcon.Data = ToolIcon(_lastLineTool);
         ShapesIcon.Data = ToolIcon(_lastShapeTool);
+        MeasureIcon.Data = ToolIcon(_lastMeasureTool);
 
         // The redact icons are more than one shape, so both are there and one shows.
         var pixelate = _lastRedactTool == ToolKind.Pixelate;
@@ -517,6 +535,13 @@ internal partial class EditorWindow : Window
     {
         _pickingColour = false;
         Loupe.End();
+
+        // The eye dropper hands back to whatever was in use before it, once it's picked a colour.
+        if (tool == ToolKind.Eyedropper && _tools.Tool != ToolKind.Eyedropper)
+        {
+            _toolBeforeDropper = _tools.Tool;
+        }
+
         _tools.Tool = tool;
         ArrowheadToggle.Visibility = tool == ToolKind.Curve ? Visibility.Visible : Visibility.Collapsed;
         TextBoxToggle.Visibility = tool == ToolKind.Text ? Visibility.Visible : Visibility.Collapsed;
@@ -539,13 +564,19 @@ internal partial class EditorWindow : Window
             DrawingLayer.EraserAt = null;
         }
 
-        if (tool != ToolKind.Move)
+        if (tool != ToolKind.Eyedropper)
+        {
+            DrawingLayer.Dropper = null;
+        }
+
+        // The eye dropper keeps the move tool's selection, so the colour it picks goes to the selected marks too.
+        if (tool is not (ToolKind.Move or ToolKind.Eyedropper))
         {
             _move.ClearSelection();
         }
 
-        // Moving, erasing and cropping are one-off jobs, so the next capture opens with the last drawing tool.
-        if (tool is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop))
+        // Moving, erasing, cropping and picking a colour are one-off jobs, so the next capture opens with the last drawing tool.
+        if (tool is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop or ToolKind.Eyedropper))
         {
             _lastDrawingTool = tool;
             RememberChoices();
@@ -717,6 +748,42 @@ internal partial class EditorWindow : Window
         _customSwatch.Visibility = Visibility.Visible;
     }
 
+    /// <summary>The colour of the picture as it's shown (marks and all) at <paramref name="point"/>, for the eye dropper.</summary>
+    private Color? ColourAt(Point point)
+    {
+        _sampler ??= ColourSampler.Of(_document);
+        return _sampler.At(point);
+    }
+
+    /// <summary>
+    /// The eye dropper's click: loads the pen with the colour under it (its palette swatch if it's one of those, else
+    /// as the custom colour), gives it to any marks selected with the move tool, and goes back to the tool from before.
+    /// A see-through spot has no colour to pick, so the eye dropper stays for another try.
+    /// </summary>
+    private void PickColourAt(Point point)
+    {
+        if (ColourAt(point) is not { } colour)
+        {
+            ShowStatus("Nothing to pick there: it's see-through");
+            return;
+        }
+
+        var index = Palette.Colours.ToList().IndexOf(colour);
+        if (index >= 0)
+        {
+            PickSwatch(_swatches[index]);
+        }
+        else
+        {
+            SetCustomColour(colour);
+            _customSwatch.IsChecked = true;
+            SelectColour(colour); // in case the custom swatch was already selected
+        }
+
+        ShowStatus($"Picked {(index >= 0 ? Palette.ColourNames[index] : Hex(colour))}");
+        _toolButtons[_toolBeforeDropper].IsChecked = true;
+    }
+
     private void ApplySettings(EditorSettings settings)
     {
         _applyingSettings = true;
@@ -748,7 +815,7 @@ internal partial class EditorWindow : Window
             _tools.TextBoxed = settings.TextBoxed;
             ShowRecent = settings.ShowRecentCaptures;
 
-            var tool = Enum.TryParse<ToolKind>(settings.Tool, true, out var saved) && saved is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop)
+            var tool = Enum.TryParse<ToolKind>(settings.Tool, true, out var saved) && saved is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop or ToolKind.Eyedropper)
                 ? saved
                 : ToolKind.Arrow;
             _toolButtons[tool].IsChecked = true;
@@ -795,6 +862,9 @@ internal partial class EditorWindow : Window
             case ToolKind.Eraser:
                 _erasingFrom = point;
                 _document.EraseAt(point, DrawingLayer.EraserRadius);
+                break;
+            case ToolKind.Eyedropper:
+                PickColourAt(point);
                 break;
             case ToolKind.Move:
                 // A click away from text whose words are being changed finishes it; double-clicking text starts changing them.
@@ -854,6 +924,12 @@ internal partial class EditorWindow : Window
                 };
             }
 
+            return;
+        }
+
+        if (_tools.Tool == ToolKind.Eyedropper)
+        {
+            DrawingLayer.Dropper = (point, ColourAt(point));
             return;
         }
 
@@ -1076,6 +1152,9 @@ internal partial class EditorWindow : Window
             case Key.T when !ctrl:
                 TextTool.IsChecked = true;
                 break;
+            case Key.D when !ctrl && IsShiftDown:
+                AngleTool.IsChecked = true;
+                break;
             case Key.D when !ctrl:
                 DimensionTool.IsChecked = true;
                 break;
@@ -1088,14 +1167,17 @@ internal partial class EditorWindow : Window
             case Key.X when !ctrl:
                 CropTool.IsChecked = true;
                 break;
+            case Key.I when !ctrl && IsShiftDown:
+                StartPickingColour();
+                break;
+            case Key.I when !ctrl:
+                EyedropperTool.IsChecked = true;
+                break;
             case Key.B when !ctrl && IsShiftDown:
                 RemoveWhiteBackground(everywhere: true);
                 break;
             case Key.B when !ctrl:
                 RemoveWhiteBackground();
-                break;
-            case Key.I when !ctrl:
-                StartPickingColour();
                 break;
             case >= Key.D1 and <= Key.D8 when !ctrl:
                 PickSwatch(_swatches[key - Key.D1]);
@@ -1216,7 +1298,7 @@ internal partial class EditorWindow : Window
         });
     }
 
-    /// <summary>Pick a colour (I): the next click on the picture removes the colour under it (see <see cref="RemoveColourAt"/>).</summary>
+    /// <summary>Pick a colour (Shift+I): the next click on the picture removes the colour under it (see <see cref="RemoveColourAt"/>).</summary>
     private void StartPickingColour()
     {
         CloseFlyouts();
@@ -1556,7 +1638,7 @@ internal partial class EditorWindow : Window
         }
     }
 
-    /// <summary>Whether the list of today's captures is showing (it never shows without a history to list).</summary>
+    /// <summary>Whether the list of recent captures is showing (it never shows without a history to list).</summary>
     public bool ShowRecent
     {
         get => RecentToggle.IsChecked == true;
@@ -1576,7 +1658,7 @@ internal partial class EditorWindow : Window
     }
 
     /// <summary>
-    /// Fills the list with today's captures, newest first, the open one marked. Thumbnails are read in the
+    /// Fills the list with the recent captures, newest first, the open one marked. Thumbnails are read in the
     /// background (small, so it's quick) and kept, so refreshing the list after a new capture only reads the new one.
     /// </summary>
     private void ListRecentCaptures()
@@ -1586,14 +1668,14 @@ internal partial class EditorWindow : Window
             return;
         }
 
-        var records = _history.TakenOn(DateTime.Today);
+        var records = _history.Recent();
         RecentCount.Text = records.Count == 1 ? "1 capture" : $"{records.Count} captures";
         RecentList.Children.Clear();
         if (records.Count == 0)
         {
             RecentList.Children.Add(new TextBlock
             {
-                Text = "Captures you take today show up here.",
+                Text = _history.RecentDays == 1 ? "Captures you take today show up here." : $"Captures from the last {_history.RecentDays} days show up here.",
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x5A, 0x62, 0x6D)),
                 TextWrapping = TextWrapping.Wrap,
@@ -1722,7 +1804,7 @@ internal partial class EditorWindow : Window
         var caption = new DockPanel { Margin = new Thickness(2, 5, 2, 1) };
         var time = new TextBlock
         {
-            Text = record.TakenAt.ToString("t", CultureInfo.CurrentCulture),
+            Text = WhenTaken(record.TakenAt),
             FontSize = 11,
             Foreground = new SolidColorBrush(Color.FromRgb(0x5A, 0x62, 0x6D)),
             VerticalAlignment = VerticalAlignment.Center,
@@ -1741,7 +1823,7 @@ internal partial class EditorWindow : Window
             Style = (Style)FindResource("RecentItem"),
             Content = content,
             Tag = open ? "open" : null,
-            ToolTip = $"{Path.GetFileName(record.Path)}  ·  {record.Width} × {record.Height}" + (record.IsVideo ? "  ·  click to play" : open ? "  ·  open now" : ""),
+            ToolTip = $"{Path.GetFileName(record.Path)}  ·  {record.Width} × {record.Height}  ·  {record.TakenAt.ToString("g", CultureInfo.CurrentCulture)}" + (record.IsVideo ? "  ·  click to play" : open ? "  ·  open now" : ""),
         };
         item.Click += (_, _) => OpenRecent(record);
 
@@ -1821,6 +1903,7 @@ internal partial class EditorWindow : Window
         _leaving = false;
         _erasingFrom = null;
         DrawingLayer.EraserAt = null;
+        DrawingLayer.Dropper = null;
         AttachDocument();
 
         ShowWhetherCaptureOpen();
@@ -1878,6 +1961,7 @@ internal partial class EditorWindow : Window
             layer.Height = image.PixelHeight;
         }
 
+        _sampler = null;
         CommittedLayer.Attach(_document);
         DrawingLayer.Attach(_tools, _move);
         _document.Changed += OnDocumentChanged;
@@ -1889,6 +1973,7 @@ internal partial class EditorWindow : Window
 
     private void OnDocumentChanged()
     {
+        _sampler = null;
         UpdateCommands();
         ShowCrop();
         ShowPicture();
@@ -1902,6 +1987,16 @@ internal partial class EditorWindow : Window
         {
             _copyTarget = [.. _move.SelectedMarks];
         }
+    }
+
+    /// <summary>When a capture in the list was taken: the time today, the day and time this week, or the date before that.</summary>
+    private static string WhenTaken(DateTime taken)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var daysAgo = (DateTime.Today - taken.Date).Days;
+        return daysAgo <= 0 ? taken.ToString("t", culture)
+            : daysAgo < 7 ? taken.ToString("ddd ", culture) + taken.ToString("t", culture)
+            : taken.ToString("d MMM", culture);
     }
 
     private static string KindName(CaptureRecord record) => record.IsVideo

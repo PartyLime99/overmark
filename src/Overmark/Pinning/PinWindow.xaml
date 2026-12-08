@@ -103,34 +103,52 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- An invisible strip along an edge or corner that resizes the pin. Not quite fully transparent, since
+             Windows clicks straight through fully transparent parts of a see-through window. -->
+        <Style x:Key="GrabZone" TargetType="Rectangle">
+            <Setter Property="Fill" Value="#01000000" />
+        </Style>
     </Window.Resources>
 
-    <!-- Transparent behind the image, so fading it shows whatever is underneath the pin. The dark outline marks
-         the pin's edges on any background. -->
-    <Border BorderBrush="#16191D" BorderThickness="1" CornerRadius="10,10,0,0" Background="Transparent">
-        <DockPanel>
-            <!-- The title strip: drag it (or the image) to move the pin. -->
-            <Border x:Name="Strip" DockPanel.Dock="Top" Height="30" Background="White" CornerRadius="9,9,0,0"
-                    BorderBrush="#DADFE5" BorderThickness="0,0,0,1" Cursor="SizeAll" ToolTip="Drag to move">
-                <DockPanel Margin="9,0,3,0">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Path Style="{StaticResource Icon}" TextElement.Foreground="#5A626D" Width="15" Height="15" Margin="6,0,6,0"
-                              Data="M1.5,9 C4,4.5 14,4.5 16.5,9 C14,13.5 4,13.5 1.5,9 Z M9,7 A2,2 0 1 1 8.99,7 Z" />
-                        <Slider x:Name="SeeThrough" Style="{StaticResource SeeThroughSlider}" Width="64" Minimum="0.2" Maximum="1" Value="1" SmallChange="0.1" LargeChange="0.2"
-                                Focusable="False" VerticalAlignment="Center" Cursor="Arrow"
-                                ToolTip="See-through: slide left to fade the image (or Shift+scroll)" />
-                        <Button x:Name="CloseButton" Style="{StaticResource CloseButtonStyle}" Margin="6,0,0,0" ToolTip="Close (Esc)">
-                            <Path Style="{StaticResource Icon}" Width="10" Height="10" Data="M4.5,4.5 L13.5,13.5 M13.5,4.5 L4.5,13.5" />
-                        </Button>
-                    </StackPanel>
-                    <!-- The grip: six dots. -->
-                    <Path Style="{StaticResource Icon}" TextElement.Foreground="#8A929C" Stretch="None" Width="8" Height="14" StrokeThickness="2"
-                          Data="M1.5,2 H1.51 M6.5,2 H6.51 M1.5,7 H1.51 M6.5,7 H6.51 M1.5,12 H1.51 M6.5,12 H6.51" />
-                    <TextBlock Text="Pinned" FontSize="12" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center" />
-                </DockPanel>
-            </Border>
+    <Grid>
+        <!-- Transparent behind the image, so fading it shows whatever is underneath the pin. The dark outline marks
+             the pin's edges on any background. -->
+        <Border BorderBrush="#16191D" BorderThickness="1" CornerRadius="10,10,0,0" Background="Transparent">
+            <DockPanel>
+                <!-- The title strip: drag it (or the image) to move the pin. -->
+                <Border x:Name="Strip" DockPanel.Dock="Top" Height="30" Background="White" CornerRadius="9,9,0,0"
+                        BorderBrush="#DADFE5" BorderThickness="0,0,0,1" Cursor="SizeAll" ToolTip="Drag to move">
+                    <DockPanel Margin="9,0,3,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Path Style="{StaticResource Icon}" TextElement.Foreground="#5A626D" Width="15" Height="15" Margin="6,0,6,0"
+                                  Data="M1.5,9 C4,4.5 14,4.5 16.5,9 C14,13.5 4,13.5 1.5,9 Z M9,7 A2,2 0 1 1 8.99,7 Z" />
+                            <Slider x:Name="SeeThrough" Style="{StaticResource SeeThroughSlider}" Width="64" Minimum="0.2" Maximum="1" Value="1" SmallChange="0.1" LargeChange="0.2"
+                                    Focusable="False" VerticalAlignment="Center" Cursor="Arrow"
+                                    ToolTip="See-through: slide left to fade the image (or Shift+scroll)" />
+                            <Button x:Name="CloseButton" Style="{StaticResource CloseButtonStyle}" Margin="6,0,0,0" ToolTip="Close (Esc)">
+                                <Path Style="{StaticResource Icon}" Width="10" Height="10" Data="M4.5,4.5 L13.5,13.5 M13.5,4.5 L4.5,13.5" />
+                            </Button>
+                        </StackPanel>
+                        <!-- The grip: six dots. -->
+                        <Path Style="{StaticResource Icon}" TextElement.Foreground="#8A929C" Stretch="None" Width="8" Height="14" StrokeThickness="2"
+                              Data="M1.5,2 H1.51 M6.5,2 H6.51 M1.5,7 H1.51 M6.5,7 H6.51 M1.5,12 H1.51 M6.5,12 H6.51" />
+                        <TextBlock Text="Pinned" FontSize="12" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
 
-            <Image x:Name="Picture" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Top" Cursor="SizeAll" />
-        </DockPanel>
-    </Border>
+                <Image x:Name="Picture" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Top" Cursor="SizeAll" />
+            </DockPanel>
+        </Border>
+
+        <!-- Drag an edge or corner to resize the pin, keeping the image's proportions. -->
+        <Rectangle x:Name="GrabLeft" Style="{StaticResource GrabZone}" Width="6" HorizontalAlignment="Left" Margin="0,12" Cursor="SizeWE" />
+        <Rectangle x:Name="GrabRight" Style="{StaticResource GrabZone}" Width="6" HorizontalAlignment="Right" Margin="0,12" Cursor="SizeWE" />
+        <Rectangle x:Name="GrabTop" Style="{StaticResource GrabZone}" Height="5" VerticalAlignment="Top" Margin="12,0" Cursor="SizeNS" />
+        <Rectangle x:Name="GrabBottom" Style="{StaticResource GrabZone}" Height="6" VerticalAlignment="Bottom" Margin="12,0" Cursor="SizeNS" />
+        <Rectangle x:Name="GrabTopLeft" Style="{StaticResource GrabZone}" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE" />
+        <Rectangle x:Name="GrabTopRight" Style="{StaticResource GrabZone}" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW" />
+        <Rectangle x:Name="GrabBottomLeft" Style="{StaticResource GrabZone}" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW" />
+        <Rectangle x:Name="GrabBottomRight" Style="{StaticResource GrabZone}" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" />
+    </Grid>
 </Window>
