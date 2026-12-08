@@ -20,6 +20,9 @@ internal enum ShapeHandle
     Bottom,
     BottomLeft,
     Left,
+
+    /// <summary>The corner of an angle dimension.</summary>
+    Vertex,
 }
 
 /// <summary>Shape maths for marks. All coordinates are image pixels.</summary>

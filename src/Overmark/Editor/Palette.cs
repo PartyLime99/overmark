@@ -20,6 +20,9 @@ internal enum ToolKind
     Pixelate,
     Text,
     Dimension,
+
+    /// <summary>An angle dimension.</summary>
+    Angle,
     Eraser,
     Crop,
 

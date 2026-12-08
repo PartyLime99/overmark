@@ -50,16 +50,16 @@ Everything for drawing is in the dock along the bottom: undo and redo, the tools
 |---|---|
 | P / L / A / C / R / O / H / T | Freehand, Line, Arrow, Curve, Rectangle, Circle, Highlighter, Text |
 | M / Shift+M | Redact with a solid box / pixelated blocks |
-| D | Dimension |
+| D / Shift+D | Dimension / Angle |
 | V | Move: select a mark and drag it, or drag its handles to reshape it; Shift+click or Ctrl+click, or drag a box, to select several; arrow keys nudge, Delete removes; double-click text to change it |
 | Ctrl+A | Select every mark |
 | E / X | Eraser (removes whole marks) / Crop (drag a box, then Enter) |
 | B / Shift+B | Remove the white background / all pure white (makes it see-through) |
 | I | Eye dropper: click the picture to load the pen with that colour, then carry on with the tool you had |
-| Shift (while drawing) | Straight angles for lines, arrows, curves and a dimension's two points; squares and circles; straight highlighter |
+| Shift (while drawing) | Straight angles for lines, arrows, curves, a dimension's two points and an angle's sides; squares and circles; straight highlighter |
 | 1–8, 9 | The palette colours; your custom colour |
 | [ / ] | Thinner / thicker (Shift: by 5), like the dots either side of the slider |
-| Enter / Esc | Finish a curve, crop, text or dimension / drop it and go back to the move tool |
+| Enter / Esc | Finish a curve, crop, text, dimension or angle / drop it and go back to the move tool |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+C | Copy the marks you picked or drew last; or the picture, once you've clicked its tile in Recent or an empty spot on it with the move tool (the **Copy** button always copies the picture) |
 | Ctrl+V | Paste copied marks onto this capture (a step down and right each time); or open a copied picture or image file |
@@ -73,6 +73,8 @@ To add **text**, pick the text tool (T), click where it should go and type. Ente
 To **hide** names, email addresses, figures and the like, pick a redact tool and drag a box over them. The redact button in the dock holds two, like Rectangle and Circle: **Solid box** (M) covers them in the pen's colour (press 7 for black first), and **Pixelate** (Shift+M) blurs the picture under the box into blocks (the thickness sets the block size: 15 px at the default). The button shows the one you used last; click it again to pick the other. Saving, copying and pinning flatten the box in, so what was underneath is gone from what you share.
 
 To add a **dimension** (like SolidWorks' smart dimension), pick the dimension tool (D) and click the two points to measure between (hold Shift to keep them level, upright or at 45°). Then move the pointer: above or below the points gives a horizontal dimension, to the left or right a vertical one, and anywhere else an aligned one (the true distance). Click to place it, type the text (it starts as the length in pixels, selected so typing replaces it) and press Enter. Text too long for the gap moves just outside the line by itself.
+
+To measure an **angle**, pick the angle tool (Shift+D, or from the same flyout as the dimension tool) and click the corner, then a point on each side (or drag from the corner along the first side; hold Shift to keep a side level, upright or at 45°). Then move the pointer: the arc goes through it, and whichever of the four angles the two lines make it's in is the one measured, so moving round past a side gives you 180° less. Click to place it, type the text (it starts as the angle in degrees, such as `37.5°`) and press Enter. Where the arc reaches past the points you picked, the sides are carried out to it with extension lines.
 
 To measure in **real units**, type a length with a unit into one dimension, such as `50 mm` or `2.5 in` (mm, cm, m, µm, in, ft, " and ' all work). That sets the picture's scale: the other dimensions that still showed their length in pixels show it in that unit instead, to as many decimal places as you typed, and new ones start that way. The pill above the picture shows the scale (e.g. *1 mm = 4.28 px*) while the dimension tool is picked. Typing a length into another dimension changes the scale, and deleting that dimension (or changing its text to something that isn't a length) goes back to pixels. Text you've typed yourself is never changed.
 

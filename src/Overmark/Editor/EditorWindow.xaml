@@ -922,9 +922,9 @@
                         <RadioButton x:Name="TextTool" Style="{StaticResource DockTool}" ToolTip="Text (T). Click where it goes and type; Enter finishes, Shift+Enter starts a new line. The thickness sets the size.">
                             <Path Style="{StaticResource Icon}" Data="M4,4.5 H14 M9,4.5 V15 M7,15 H11" />
                         </RadioButton>
-                        <RadioButton x:Name="DimensionTool" Style="{StaticResource DockTool}" ToolTip="Dimension (D). Click two points (hold Shift for straight angles between them), then move to choose horizontal, vertical or aligned and click to place it. Type the text (it starts as the length in pixels), then Enter. Type a length with a unit, such as 50 mm, and the other dimensions measure in that unit.">
-                            <Path Style="{StaticResource Icon}" Data="M2,5 V15 M16,5 V15 M2.5,10 H15.5 M5.5,8 L2.5,10 L5.5,12 M12.5,8 L15.5,10 L12.5,12" />
-                        </RadioButton>
+                        <ToggleButton x:Name="MeasureGroup" Style="{StaticResource GroupTool}" ToolTip="Measure: Dimension (D) and Angle (Shift+D). Click again to pick the other.">
+                            <Path x:Name="MeasureIcon" Style="{StaticResource Icon}" Data="M2,5 V15 M16,5 V15 M2.5,10 H15.5 M5.5,8 L2.5,10 L5.5,12 M12.5,8 L15.5,10 L12.5,12" />
+                        </ToggleButton>
                         <RadioButton x:Name="EraserTool" Style="{StaticResource DockTool}" ToolTip="Eraser (E). Click or drag across marks to remove them.">
                             <Path Style="{StaticResource Icon}" Data="M6.5,15 L2.8,11.3 L10.3,3.8 L14.7,8.2 L7.9,15 Z M5.6,8.5 L10,12.9 M8,15 H16" />
                         </RadioButton>
@@ -1057,6 +1057,27 @@
                                 <TextBlock Style="{StaticResource FlyoutKey}" Text="O" />
                                 <Path Style="{StaticResource SmallIcon}" Data="M2.5,9 A6.5,5.5 0 1 1 15.5,9 A6.5,5.5 0 1 1 2.5,9 Z" />
                                 <TextBlock Style="{StaticResource FlyoutName}" Text="Circle" />
+                            </DockPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+            </Popup>
+
+            <Popup x:Name="MeasureFlyout" PlacementTarget="{Binding ElementName=MeasureGroup}" Placement="Custom" AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
+                <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
+                    <StackPanel>
+                        <RadioButton x:Name="DimensionTool" Style="{StaticResource FlyoutTool}" ToolTip="Dimension (D). Click two points (hold Shift for straight angles between them), then move to choose horizontal, vertical or aligned and click to place it. Type the text (it starts as the length in pixels), then Enter. Type a length with a unit, such as 50 mm, and the other dimensions measure in that unit.">
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="D" />
+                                <Path Style="{StaticResource SmallIcon}" Data="M2,5 V15 M16,5 V15 M2.5,10 H15.5 M5.5,8 L2.5,10 L5.5,12 M12.5,8 L15.5,10 L12.5,12" />
+                                <TextBlock Style="{StaticResource FlyoutName}" Text="Dimension" />
+                            </DockPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="AngleTool" Style="{StaticResource FlyoutTool}" ToolTip="Angle (Shift+D). Click the corner, then a point on each side (hold Shift for straight angles), then move to choose which angle and how far out the arc goes, and click to place it. Type the text (it starts as the angle in degrees), then Enter.">
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="Shift+D" />
+                                <Path Style="{StaticResource SmallIcon}" Data="M2.5,15.5 H16 M2.5,15.5 L11.5,3.5 M10,15.5 A7.5,7.5 0 0 0 7,9.5" />
+                                <TextBlock Style="{StaticResource FlyoutName}" Text="Angle" />
                             </DockPanel>
                         </RadioButton>
                     </StackPanel>

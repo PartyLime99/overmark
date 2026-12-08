@@ -61,7 +61,7 @@ internal sealed class CommittedMarksLayer : FrameworkElement
 
 /// <summary>
 /// Draws what's in progress (the mark being drawn, a frame round text being typed, a curve's bend handle, a
-/// dimension's picked points, the crop box, the eraser's circle, the eye dropper's colour, the move tool's selection
+/// dimension's or angle's picked points, the crop box, the eraser's circle, the eye dropper's colour, the move tool's selection
 /// and selection box) and takes the mouse input for drawing. Coordinates are image pixels; <see cref="DipSize"/> keeps
 /// handles and text a constant size on screen at any zoom.
 /// </summary>
@@ -253,7 +253,7 @@ internal sealed class PreviewLayer : FrameworkElement
         outline.Inflate(4 * DipSize, 4 * DipSize);
         DrawDashed(dc, new RectangleGeometry(outline));
 
-        if (selected is not DimensionMark dimension || handle is not { } at)
+        if (selected is not IDimension dimension || handle is not { } at)
         {
             return;
         }
@@ -273,13 +273,16 @@ internal sealed class PreviewLayer : FrameworkElement
         DrawHandle(dc, at);
     }
 
-    /// <summary>The points picked for a dimension so far, a guide line to the pointer, and what it will measure.</summary>
+    /// <summary>
+    /// The points picked for a dimension (or angle) so far, guide lines to the pointer and along an angle's sides, and
+    /// what it will measure.
+    /// </summary>
     private void DrawDimensionPicking(DrawingContext dc, Rect area)
     {
         var points = _tools!.DimensionPoints;
-        if (_tools.DimensionGuide is { } guide && points.Count == 1)
+        foreach (var (from, to) in _tools.DimensionGuides)
         {
-            DrawDashed(dc, new LineGeometry(points[0], guide));
+            DrawDashed(dc, new LineGeometry(from, to));
         }
 
         foreach (var point in points)

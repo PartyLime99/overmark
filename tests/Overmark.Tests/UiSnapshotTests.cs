@@ -63,6 +63,7 @@ public class UiSnapshotTests
             SaveTyping();
             SaveTextMarks();
             SaveDimensions();
+            SaveAngles();
             SaveRedactAndHandles();
             SaveScale();
             SaveEyedropper();
@@ -182,6 +183,71 @@ public class UiSnapshotTests
         tools.PointerUp(new Point(650, 330), false);
         tools.PointerMove(new Point(560, 380), false);
         Save(content, size, "editor-dimensions.png");
+
+        // Not closed, for the same reason as in SaveTyping.
+    }
+
+    /// <summary>
+    /// Angles in their different arrangements, then the editor with one selected by the move tool and another being
+    /// placed, and the measure flyout.
+    /// </summary>
+    private static void SaveAngles()
+    {
+        StrokeStyle style = new(Palette.Colours[0], 4);
+        static Point Out(Point from, double degrees, double distance) =>
+            from + new Vector(Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180)) * distance;
+        var corner = new Point(80, 340);
+        var steep = new Point(560, 330);
+        Mark[] marks =
+        [
+            new AngleMark(style, corner, new Point(300, 340), Out(corner, -50, 220), Out(corner, -25, 120), "50°"),
+            new AngleMark(style, corner, new Point(300, 340), Out(corner, -50, 220), Out(corner, -115, 70), "130°"),
+            new AngleMark(style, new Point(420, 120), new Point(520, 120), new Point(420, 40), Out(new Point(420, 120), -45, 160), "90°"),
+            new AngleMark(style, steep, Out(steep, -100, 200), Out(steep, -80, 200), Out(steep, -90, 40), "20°"),
+            new AngleMark(new StrokeStyle(Palette.Colours[4], 2), new Point(300, 250), new Point(460, 250), Out(new Point(300, 250), -30, 150), Out(new Point(300, 250), 165, 60), "30°"),
+            new AngleMark(style, new Point(180, 120), new Point(330, 150), new Point(200, 40), Out(new Point(180, 120), -40, 90), "67.4° REF", new Point(310, 60)),
+        ];
+
+        var document = new EditorDocument(SampleCapture(760, 420));
+        foreach (var mark in marks)
+        {
+            document.Add(mark);
+        }
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(document.Render()));
+        using (var file = File.Create(Path.Combine(Folder!, "angles.png")))
+        {
+            encoder.Save(file);
+        }
+
+        var editor = new EditorWindow(@"C:\x.png", SampleCapture(760, 420), new EditorSettings { StrokeWidth = 4 }, _ => { }, _ => { });
+        var content = (FrameworkElement)editor.Content;
+        var size = new Size(1000, 560);
+        content.Measure(size);
+        content.Arrange(new Rect(size));
+        T Field<T>(string name) => (T)typeof(EditorWindow).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(editor)!;
+        Field<EditorDocument>("_document").Add(((AngleMark)marks[0]).MovedBy(new Vector(260, -170)));
+
+        ((System.Windows.Controls.Primitives.ToggleButton)editor.FindName("MoveButton")).IsChecked = true;
+        var move = Field<MoveTool>("_move");
+        move.PointerDown(((AngleMark)marks[0]).Layout.TextCentre + new Vector(260, -170));
+        move.PointerUp();
+        Save(content, size, "editor-angle-selected.png");
+
+        var tools = Field<DrawingTools>("_tools");
+        ((System.Windows.Controls.Primitives.ToggleButton)editor.FindName("AngleTool")).IsChecked = true;
+        foreach (var point in new[] { new Point(450, 380), new Point(680, 380), new Point(560, 240) })
+        {
+            tools.PointerDown(point, false, 8);
+            tools.PointerUp(point, false);
+        }
+
+        tools.PointerMove(new Point(545, 330), false);
+        Save(content, size, "editor-angles.png");
+
+        var flyout = (System.Windows.Controls.Primitives.Popup)editor.FindName("MeasureFlyout");
+        Save((FrameworkElement)flyout.Child, new Size(double.PositiveInfinity, double.PositiveInfinity), "measure-flyout.png");
 
         // Not closed, for the same reason as in SaveTyping.
     }

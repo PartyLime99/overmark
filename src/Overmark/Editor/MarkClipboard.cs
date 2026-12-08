@@ -38,6 +38,7 @@ internal static class MarkClipboard
         RedactMark => "Solid box",
         TextMark => "Text",
         DimensionMark => "Dimension",
+        AngleMark => "Angle",
         _ => "Mark",
     };
 

@@ -109,7 +109,7 @@ internal sealed class HotkeySettings
 /// <summary>The editor's choices, remembered between captures.</summary>
 internal sealed class EditorSettings
 {
-    /// <summary>Freehand, Line, Arrow, Curve, Rectangle, Ellipse, Highlighter, Redact (a solid box), Pixelate, Text or Dimension.</summary>
+    /// <summary>Freehand, Line, Arrow, Curve, Rectangle, Ellipse, Highlighter, Redact (a solid box), Pixelate, Text, Dimension or Angle.</summary>
     public string? Tool { get; set; } = "Arrow";
 
     /// <summary>A colour like "#E53935".</summary>

@@ -28,6 +28,7 @@ internal partial class EditorWindow : Window
     private static readonly ToolKind[] LineTools = [ToolKind.Line, ToolKind.Arrow, ToolKind.Curve];
     private static readonly ToolKind[] ShapeTools = [ToolKind.Rectangle, ToolKind.Ellipse];
     private static readonly ToolKind[] RedactTools = [ToolKind.Redact, ToolKind.Pixelate];
+    private static readonly ToolKind[] MeasureTools = [ToolKind.Dimension, ToolKind.Angle];
 
     /// <summary>The tool's name and a one-line reminder of how it works, for the pill above the picture.</summary>
     private static readonly Dictionary<ToolKind, (string Name, string Hint)> ToolHints = new()
@@ -44,6 +45,7 @@ internal partial class EditorWindow : Window
         [ToolKind.Pixelate] = ("Pixelate", "drag a box over what to hide, to blur it into blocks · thickness sets the block size · Shift makes a square"),
         [ToolKind.Text] = ("Text", "click and type · Shift+Enter for a new line · size is 4 × thickness"),
         [ToolKind.Dimension] = ("Dimension", "click two points, then move to pick H, V or aligned and click · type a length (50 mm) to set the scale"),
+        [ToolKind.Angle] = ("Angle", "click the corner, then a point on each side · move to pick which angle and click · Shift snaps the sides"),
         [ToolKind.Eraser] = ("Eraser", "click or drag across marks to remove them"),
         [ToolKind.Crop] = ("Crop", "drag a box, then press Enter"),
         [ToolKind.Eyedropper] = ("Eye dropper", "click the picture to load the pen with that colour · then back to the tool you had"),
@@ -69,6 +71,7 @@ internal partial class EditorWindow : Window
     private ToolKind _lastLineTool = ToolKind.Arrow;
     private ToolKind _lastShapeTool = ToolKind.Rectangle;
     private ToolKind _lastRedactTool = ToolKind.Redact;
+    private ToolKind _lastMeasureTool = ToolKind.Dimension;
     private ToolKind _toolBeforeDropper = ToolKind.Move;
 
     // The picture's colours for the eye dropper, made when it's first needed and dropped whenever the picture changes.
@@ -151,6 +154,7 @@ internal partial class EditorWindow : Window
             [ToolKind.Pixelate] = PixelateTool,
             [ToolKind.Text] = TextTool,
             [ToolKind.Dimension] = DimensionTool,
+            [ToolKind.Angle] = AngleTool,
             [ToolKind.Eraser] = EraserTool,
             [ToolKind.Crop] = CropTool,
             [ToolKind.Eyedropper] = EyedropperTool,
@@ -169,6 +173,7 @@ internal partial class EditorWindow : Window
         SetUpFlyout(LinesGroup, LinesFlyout, LineTools, () => _lastLineTool);
         SetUpFlyout(ShapesGroup, ShapesFlyout, ShapeTools, () => _lastShapeTool);
         SetUpFlyout(RedactGroup, RedactFlyout, RedactTools, () => _lastRedactTool);
+        SetUpFlyout(MeasureGroup, MeasureFlyout, MeasureTools, () => _lastMeasureTool);
 
         _customSwatch = BuildSwatches();
         ThicknessSlider.ValueChanged += (_, e) => SetThickness(e.NewValue);
@@ -400,6 +405,10 @@ internal partial class EditorWindow : Window
         {
             _lastRedactTool = tool;
         }
+        else if (MeasureTools.Contains(tool))
+        {
+            _lastMeasureTool = tool;
+        }
 
         _syncingTools = true;
         try
@@ -413,6 +422,7 @@ internal partial class EditorWindow : Window
             LinesGroup.IsChecked = LineTools.Contains(tool);
             ShapesGroup.IsChecked = ShapeTools.Contains(tool);
             RedactGroup.IsChecked = RedactTools.Contains(tool);
+            MeasureGroup.IsChecked = MeasureTools.Contains(tool);
         }
         finally
         {
@@ -421,6 +431,7 @@ internal partial class EditorWindow : Window
 
         LinesIcon.Data = ToolIcon(_lastLineTool);
         ShapesIcon.Data = ToolIcon(_lastShapeTool);
+        MeasureIcon.Data = ToolIcon(_lastMeasureTool);
 
         // The redact icons are more than one shape, so both are there and one shows.
         var pixelate = _lastRedactTool == ToolKind.Pixelate;
@@ -437,6 +448,7 @@ internal partial class EditorWindow : Window
         LinesFlyout.IsOpen = false;
         ShapesFlyout.IsOpen = false;
         RedactFlyout.IsOpen = false;
+        MeasureFlyout.IsOpen = false;
         RemoveWhiteFlyout.IsOpen = false;
     }
 
@@ -1083,7 +1095,7 @@ internal partial class EditorWindow : Window
             case Key.Enter:
                 _tools.Finish();
                 break;
-            case Key.Escape when LinesFlyout.IsOpen || ShapesFlyout.IsOpen || RedactFlyout.IsOpen || RemoveWhiteFlyout.IsOpen:
+            case Key.Escape when LinesFlyout.IsOpen || ShapesFlyout.IsOpen || RedactFlyout.IsOpen || MeasureFlyout.IsOpen || RemoveWhiteFlyout.IsOpen:
                 CloseFlyouts();
                 break;
             case Key.Escape:
@@ -1124,6 +1136,9 @@ internal partial class EditorWindow : Window
                 break;
             case Key.T when !ctrl:
                 TextTool.IsChecked = true;
+                break;
+            case Key.D when !ctrl && IsShiftDown:
+                AngleTool.IsChecked = true;
                 break;
             case Key.D when !ctrl:
                 DimensionTool.IsChecked = true;
