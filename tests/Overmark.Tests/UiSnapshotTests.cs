@@ -65,6 +65,7 @@ public class UiSnapshotTests
             SaveDimensions();
             SaveRedactAndHandles();
             SaveScale();
+            SaveEyedropper();
             SaveOverlay();
             SaveTodayPane();
             SaveSeeThrough();
@@ -263,6 +264,29 @@ public class UiSnapshotTests
         var first = document.Marks[0];
         document.Replace(first, ((DimensionMark)first) with { Text = "50.0 mm", SetsScale = true });
         Save(content, size, "editor-scale.png");
+    }
+
+    /// <summary>
+    /// The editor with the eye dropper picked, hovering over the picture's title bar: its label beside the pointer,
+    /// and again near the bottom-right corner, where it flips to stay inside the picture.
+    /// </summary>
+    private static void SaveEyedropper()
+    {
+        var editor = new EditorWindow(@"C:\x.png", SampleCapture(760, 420), new EditorSettings(), _ => { }, _ => { });
+        var content = (FrameworkElement)editor.Content;
+        var size = new Size(1000, 560);
+        content.Measure(size);
+        content.Arrange(new Rect(size));
+        ((System.Windows.Controls.Primitives.ToggleButton)editor.FindName("EyedropperTool")).IsChecked = true;
+        var layer = (PreviewLayer)editor.FindName("DrawingLayer");
+        var colourAt = typeof(EditorWindow).GetMethod("ColourAt", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var at = new Point(120, 20);
+        layer.Dropper = (at, (Color?)colourAt.Invoke(editor, [at]));
+        Save(content, size, "editor-eyedropper.png");
+
+        at = new Point(750, 410);
+        layer.Dropper = (at, (Color?)colourAt.Invoke(editor, [at]));
+        Save(content, size, "editor-eyedropper-corner.png");
     }
 
     /// <summary>

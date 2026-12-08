@@ -972,6 +972,10 @@
                                 </Canvas>
                             </Viewbox>
                         </Button>
+                        <RadioButton x:Name="EyedropperTool" Style="{StaticResource DockTool}" Width="34" VerticalAlignment="Center"
+                                     ToolTip="Eye dropper (I). Click anywhere on the picture to load the pen with its colour, then carry on with the tool you had. Marks selected with the move tool take the colour too.">
+                            <Path Style="{StaticResource Icon}" Data="M8,5 L13,10 M9,6 L11,4 A2.12,2.12 0 0 1 14,7 L12,9 M9.5,6.5 L3,13 V15 H5 L11.5,8.5" />
+                        </RadioButton>
 
                         <Rectangle Style="{StaticResource DockDivider}" />
                         <Button x:Name="ThinnerButton" Style="{StaticResource StepButton}" ToolTip="Thinner by 1 px ([; Shift+[ by 5)">

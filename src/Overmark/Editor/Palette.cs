@@ -22,6 +22,9 @@ internal enum ToolKind
     Dimension,
     Eraser,
     Crop,
+
+    /// <summary>Loads the pen with a colour picked from the picture.</summary>
+    Eyedropper,
 }
 
 /// <summary>The fixed colours and the thickness range offered in the editor.</summary>

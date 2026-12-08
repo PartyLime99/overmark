@@ -26,7 +26,7 @@ internal sealed record TypingState(string Text, Point Origin, double FontSize, C
 /// picture's <see cref="Scale"/> once a length with a unit has been typed into a dimension.
 /// Text or a dimension already drawn can have its words changed (<see cref="EditText"/>, from double-clicking it with
 /// the move tool); it's typed in the same way, and finishing it raises <see cref="Edited"/>.
-/// The eraser and move tool make no marks; the editor handles them.
+/// The eraser, eye dropper and move tool make no marks; the editor handles them.
 /// </remarks>
 internal sealed class DrawingTools
 {
@@ -218,7 +218,7 @@ internal sealed class DrawingTools
             case ToolKind.Dimension when !wasDimension:
                 PickDimensionPoint(point, shift);
                 return;
-            case ToolKind.Dimension or ToolKind.Eraser or ToolKind.Move:
+            case ToolKind.Dimension or ToolKind.Eraser or ToolKind.Move or ToolKind.Eyedropper:
                 return;
         }
 

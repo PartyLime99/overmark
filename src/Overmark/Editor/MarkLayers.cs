@@ -61,9 +61,9 @@ internal sealed class CommittedMarksLayer : FrameworkElement
 
 /// <summary>
 /// Draws what's in progress (the mark being drawn, a frame round text being typed, a curve's bend handle, a
-/// dimension's picked points, the crop box, the eraser's circle, the move tool's selection and selection box) and
-/// takes the mouse input for drawing. Coordinates are image pixels; <see cref="DipSize"/> keeps handles and text a
-/// constant size on screen at any zoom.
+/// dimension's picked points, the crop box, the eraser's circle, the eye dropper's colour, the move tool's selection
+/// and selection box) and takes the mouse input for drawing. Coordinates are image pixels; <see cref="DipSize"/> keeps
+/// handles and text a constant size on screen at any zoom.
 /// </summary>
 internal sealed class PreviewLayer : FrameworkElement
 {
@@ -75,6 +75,7 @@ internal sealed class PreviewLayer : FrameworkElement
     private DrawingTools? _tools;
     private MoveTool? _move;
     private Point? _eraserAt;
+    private (Point At, Color? Colour)? _dropper;
 
     /// <summary>How many image pixels one on-screen DIP covers at the current zoom.</summary>
     public double DipSize { get; set; } = 1;
@@ -95,6 +96,20 @@ internal sealed class PreviewLayer : FrameworkElement
         set
         {
             _eraserAt = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// Where the eye dropper is and the colour under it (null where the picture is see-through), shown in a label
+    /// beside the pointer; null hides it.
+    /// </summary>
+    public (Point At, Color? Colour)? Dropper
+    {
+        get => _dropper;
+        set
+        {
+            _dropper = value;
             InvalidateVisual();
         }
     }
@@ -187,6 +202,48 @@ internal sealed class PreviewLayer : FrameworkElement
             dc.DrawEllipse(null, new Pen(Brushes.Black, 3 * DipSize), eraser, EraserRadius, EraserRadius);
             dc.DrawEllipse(null, new Pen(Brushes.White, DipSize), eraser, EraserRadius, EraserRadius);
         }
+
+        if (Dropper is { } dropper)
+        {
+            DrawDropper(dc, area, dropper.At, dropper.Colour);
+        }
+    }
+
+    /// <summary>
+    /// The eye dropper's label: a chip of the colour under the pointer and its hex code, below and to the right of the
+    /// pointer, or flipped to stay inside the picture near its edges.
+    /// </summary>
+    private void DrawDropper(DrawingContext dc, Rect area, Point at, Color? colour)
+    {
+        var text = LabelText(colour is { } c ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : "See-through");
+        var chip = 14 * DipSize;
+        var padding = 6 * DipSize;
+        var offset = 18 * DipSize;
+        var label = LabelAround(text, at + new Vector(offset, offset));
+        label.Width += chip + padding;
+        label.Height = Math.Max(label.Height, chip + padding);
+        if (label.Right > area.Right)
+        {
+            label.X = at.X - label.Width - offset;
+        }
+
+        if (label.Bottom > area.Bottom)
+        {
+            label.Y = at.Y - label.Height - offset;
+        }
+
+        dc.DrawRoundedRectangle(LabelBrush, null, label, 4 * DipSize, 4 * DipSize);
+        var chipBox = new Rect(label.X + padding / 2 + DipSize, label.Y + (label.Height - chip) / 2, chip, chip);
+        if (colour is { } fill)
+        {
+            dc.DrawRoundedRectangle(new SolidColorBrush(fill), new Pen(Brushes.White, DipSize), chipBox, 3 * DipSize, 3 * DipSize);
+        }
+        else
+        {
+            dc.DrawRoundedRectangle(null, new Pen(Brushes.White, DipSize) { DashStyle = new DashStyle([2, 2], 0) }, chipBox, 3 * DipSize, 3 * DipSize);
+        }
+
+        dc.DrawText(text, new Point(chipBox.Right + padding, label.Y + (label.Height - text.Height) / 2));
     }
 
     /// <summary>A dashed outline round the selected mark; for a dimension, round its text too, with the handle that turns it.</summary>

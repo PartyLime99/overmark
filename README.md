@@ -55,6 +55,7 @@ Everything for drawing is in the dock along the bottom: undo and redo, the tools
 | Ctrl+A | Select every mark |
 | E / X | Eraser (removes whole marks) / Crop (drag a box, then Enter) |
 | B / Shift+B | Remove the white background / all pure white (makes it see-through) |
+| I | Eye dropper: click the picture to load the pen with that colour, then carry on with the tool you had |
 | Shift (while drawing) | Straight angles for lines, arrows, curves and a dimension's two points; squares and circles; straight highlighter |
 | 1–8, 9 | The palette colours; your custom colour |
 | [ / ] | Thinner / thicker (Shift: by 5), like the dots either side of the slider |

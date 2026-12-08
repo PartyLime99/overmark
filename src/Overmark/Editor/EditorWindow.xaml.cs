@@ -46,6 +46,7 @@ internal partial class EditorWindow : Window
         [ToolKind.Dimension] = ("Dimension", "click two points, then move to pick H, V or aligned and click · type a length (50 mm) to set the scale"),
         [ToolKind.Eraser] = ("Eraser", "click or drag across marks to remove them"),
         [ToolKind.Crop] = ("Crop", "drag a box, then press Enter"),
+        [ToolKind.Eyedropper] = ("Eye dropper", "click the picture to load the pen with that colour · then back to the tool you had"),
     };
 
     /// <summary>Stands in for the picture while no capture is open; it isn't shown.</summary>
@@ -68,6 +69,10 @@ internal partial class EditorWindow : Window
     private ToolKind _lastLineTool = ToolKind.Arrow;
     private ToolKind _lastShapeTool = ToolKind.Rectangle;
     private ToolKind _lastRedactTool = ToolKind.Redact;
+    private ToolKind _toolBeforeDropper = ToolKind.Move;
+
+    // The picture's colours for the eye dropper, made when it's first needed and dropped whenever the picture changes.
+    private ColourSampler? _sampler;
     private bool _syncingTools;
     private Color? _customColour;
     private double _zoom = 1;
@@ -148,6 +153,7 @@ internal partial class EditorWindow : Window
             [ToolKind.Dimension] = DimensionTool,
             [ToolKind.Eraser] = EraserTool,
             [ToolKind.Crop] = CropTool,
+            [ToolKind.Eyedropper] = EyedropperTool,
         };
         foreach (var (tool, button) in _toolButtons)
         {
@@ -208,7 +214,11 @@ internal partial class EditorWindow : Window
         DrawingLayer.MouseLeftButtonDown += OnPointerDown;
         DrawingLayer.MouseMove += OnPointerMove;
         DrawingLayer.MouseLeftButtonUp += OnPointerUp;
-        DrawingLayer.MouseLeave += (_, _) => DrawingLayer.EraserAt = null;
+        DrawingLayer.MouseLeave += (_, _) =>
+        {
+            DrawingLayer.EraserAt = null;
+            DrawingLayer.Dropper = null;
+        };
         Scroller.PreviewMouseWheel += OnMouseWheel;
         PreviewKeyDown += OnKeyDown;
         PreviewKeyUp += (_, e) =>
@@ -520,6 +530,12 @@ internal partial class EditorWindow : Window
 
     private void SelectTool(ToolKind tool)
     {
+        // The eye dropper hands back to whatever was in use before it, once it's picked a colour.
+        if (tool == ToolKind.Eyedropper && _tools.Tool != ToolKind.Eyedropper)
+        {
+            _toolBeforeDropper = _tools.Tool;
+        }
+
         _tools.Tool = tool;
         ArrowheadToggle.Visibility = tool == ToolKind.Curve ? Visibility.Visible : Visibility.Collapsed;
         TextBoxToggle.Visibility = tool == ToolKind.Text ? Visibility.Visible : Visibility.Collapsed;
@@ -542,13 +558,19 @@ internal partial class EditorWindow : Window
             DrawingLayer.EraserAt = null;
         }
 
-        if (tool != ToolKind.Move)
+        if (tool != ToolKind.Eyedropper)
+        {
+            DrawingLayer.Dropper = null;
+        }
+
+        // The eye dropper keeps the move tool's selection, so the colour it picks goes to the selected marks too.
+        if (tool is not (ToolKind.Move or ToolKind.Eyedropper))
         {
             _move.ClearSelection();
         }
 
-        // Moving, erasing and cropping are one-off jobs, so the next capture opens with the last drawing tool.
-        if (tool is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop))
+        // Moving, erasing, cropping and picking a colour are one-off jobs, so the next capture opens with the last drawing tool.
+        if (tool is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop or ToolKind.Eyedropper))
         {
             _lastDrawingTool = tool;
             RememberChoices();
@@ -720,6 +742,42 @@ internal partial class EditorWindow : Window
         _customSwatch.Visibility = Visibility.Visible;
     }
 
+    /// <summary>The colour of the picture as it's shown (marks and all) at <paramref name="point"/>, for the eye dropper.</summary>
+    private Color? ColourAt(Point point)
+    {
+        _sampler ??= ColourSampler.Of(_document);
+        return _sampler.At(point);
+    }
+
+    /// <summary>
+    /// The eye dropper's click: loads the pen with the colour under it (its palette swatch if it's one of those, else
+    /// as the custom colour), gives it to any marks selected with the move tool, and goes back to the tool from before.
+    /// A see-through spot has no colour to pick, so the eye dropper stays for another try.
+    /// </summary>
+    private void PickColourAt(Point point)
+    {
+        if (ColourAt(point) is not { } colour)
+        {
+            ShowStatus("Nothing to pick there: it's see-through");
+            return;
+        }
+
+        var index = Palette.Colours.ToList().IndexOf(colour);
+        if (index >= 0)
+        {
+            PickSwatch(_swatches[index]);
+        }
+        else
+        {
+            SetCustomColour(colour);
+            _customSwatch.IsChecked = true;
+            SelectColour(colour); // in case the custom swatch was already selected
+        }
+
+        ShowStatus($"Picked {(index >= 0 ? Palette.ColourNames[index] : Hex(colour))}");
+        _toolButtons[_toolBeforeDropper].IsChecked = true;
+    }
+
     private void ApplySettings(EditorSettings settings)
     {
         _applyingSettings = true;
@@ -751,7 +809,7 @@ internal partial class EditorWindow : Window
             _tools.TextBoxed = settings.TextBoxed;
             ShowRecent = settings.ShowRecentCaptures;
 
-            var tool = Enum.TryParse<ToolKind>(settings.Tool, true, out var saved) && saved is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop)
+            var tool = Enum.TryParse<ToolKind>(settings.Tool, true, out var saved) && saved is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop or ToolKind.Eyedropper)
                 ? saved
                 : ToolKind.Arrow;
             _toolButtons[tool].IsChecked = true;
@@ -790,6 +848,9 @@ internal partial class EditorWindow : Window
             case ToolKind.Eraser:
                 _erasingFrom = point;
                 _document.EraseAt(point, DrawingLayer.EraserRadius);
+                break;
+            case ToolKind.Eyedropper:
+                PickColourAt(point);
                 break;
             case ToolKind.Move:
                 // A click away from text whose words are being changed finishes it; double-clicking text starts changing them.
@@ -843,6 +904,12 @@ internal partial class EditorWindow : Window
                 };
             }
 
+            return;
+        }
+
+        if (_tools.Tool == ToolKind.Eyedropper)
+        {
+            DrawingLayer.Dropper = (point, ColourAt(point));
             return;
         }
 
@@ -1069,6 +1136,9 @@ internal partial class EditorWindow : Window
                 break;
             case Key.X when !ctrl:
                 CropTool.IsChecked = true;
+                break;
+            case Key.I when !ctrl:
+                EyedropperTool.IsChecked = true;
                 break;
             case Key.B when !ctrl && IsShiftDown:
                 RemoveWhiteBackground(everywhere: true);
@@ -1735,6 +1805,7 @@ internal partial class EditorWindow : Window
         _leaving = false;
         _erasingFrom = null;
         DrawingLayer.EraserAt = null;
+        DrawingLayer.Dropper = null;
         AttachDocument();
 
         ShowWhetherCaptureOpen();
@@ -1792,6 +1863,7 @@ internal partial class EditorWindow : Window
             layer.Height = image.PixelHeight;
         }
 
+        _sampler = null;
         CommittedLayer.Attach(_document);
         DrawingLayer.Attach(_tools, _move);
         _document.Changed += OnDocumentChanged;
@@ -1803,6 +1875,7 @@ internal partial class EditorWindow : Window
 
     private void OnDocumentChanged()
     {
+        _sampler = null;
         UpdateCommands();
         ShowCrop();
         ShowPicture();
