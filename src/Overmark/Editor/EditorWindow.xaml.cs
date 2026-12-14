@@ -141,11 +141,13 @@ internal partial class EditorWindow : Window
     /// <param name="howToCapture">What the note says when no capture is open.</param>
     /// <param name="openFile">Opens an image file from elsewhere in place of this capture; null leaves out opening, pasting and dropping images.</param>
     /// <param name="openPicture">Saves a pasted (or dropped) picture as a capture and opens it in place of this one.</param>
+    /// <param name="takeScreenshot">Takes a screenshot to open in this window; null leaves the buttons out.</param>
     public EditorWindow(
         string? path, BitmapSource? image, EditorSettings settings, Action<EditorSettings> rememberSettings, Action<BitmapSource> pin,
         CaptureHistory? history = null, Action<string>? switchTo = null, EditStore? edits = null, EditorDocument? document = null,
         Action<string>? closeCapture = null, Action<string>? deleteCapture = null, Func<string>? howToCapture = null,
-        Action? openSettings = null, Action<string>? openFile = null, Action<BitmapSource>? openPicture = null)
+        Action? openSettings = null, Action<string>? openFile = null, Action<BitmapSource>? openPicture = null,
+        Action? takeScreenshot = null)
     {
         InitializeComponent();
         _path = path;
@@ -234,6 +236,12 @@ internal partial class EditorWindow : Window
         DeleteButton.Click += (_, _) => DeleteCapture();
         SettingsButton.Click += (_, _) => openSettings?.Invoke();
         SettingsButton.Visibility = openSettings is null ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var button in new[] { ScreenshotButton, NoCaptureScreenshotButton })
+        {
+            button.Click += (_, _) => takeScreenshot?.Invoke();
+            button.Visibility = takeScreenshot is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         MinimiseButton.Click += (_, _) => SystemCommands.MinimizeWindow(this);
         MaximiseButton.Click += (_, _) =>
         {
@@ -292,6 +300,8 @@ internal partial class EditorWindow : Window
         Loaded += (_, _) => FitToWindow();
         SizeChanged += (_, _) =>
         {
+            // In a narrow window the file name needs the room more.
+            ScreenshotLabel.Visibility = ActualWidth < 860 ? Visibility.Collapsed : Visibility.Visible;
             if (_fitToWindow)
             {
                 FitToWindow();

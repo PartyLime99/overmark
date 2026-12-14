@@ -36,7 +36,7 @@ The video is saved as an MP4 (no sound) next to your screenshots and copied to t
 
 ## Editor
 
-Click the preview after a capture to draw on it. Double-clicking Overmark's tray icon, or starting Overmark from the Start menu, brings up the editor; if you haven't captured anything yet, it says how to. **Edit last capture** in the tray menu opens the last capture, and `Overmark.exe --edit <file>` opens any image.
+Click the preview after a capture to draw on it. Double-clicking Overmark's tray icon, or starting Overmark from the Start menu, brings up the editor; if you haven't captured anything yet, it says how to. **Take screenshot** in the title bar captures from there: the window gets out of the way while you pick, then comes back with the screenshot open (Esc brings it back as it was). **Edit last capture** in the tray menu opens the last capture, and `Overmark.exe --edit <file>` opens any image.
 
 To mark up an image from somewhere else, press **Ctrl+O** (or the **+** at the top of Recent), **paste** it with Ctrl+V (a picture copied from a browser or another app, or an image file copied in File Explorer), or **drop** it on the editor. A pasted picture is saved as a new PNG in your screenshots folder. An image file opens as it is, and Save writes back over it in its own format (a JPEG stays a JPEG), except for kinds the editor can't write back, such as GIF or WebP, which open as a PNG copy in your screenshots folder. Photos are turned the right way up.
 

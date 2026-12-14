@@ -99,6 +99,22 @@ public class EditorSwitchingTests
     });
 
     [Fact]
+    public void Both_screenshot_buttons_ask_for_a_screenshot() => RunOnUiThread(() =>
+    {
+        var asked = 0;
+        var editor = new EditorWindow(null, null, new EditorSettings(), _ => { }, _ => { }, takeScreenshot: () => asked++);
+        foreach (var name in new[] { "ScreenshotButton", "NoCaptureScreenshotButton" })
+        {
+            var button = (System.Windows.Controls.Button)editor.FindName(name);
+            Assert.Equal(Visibility.Visible, button.Visibility);
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+
+        Assert.Equal(2, asked);
+        CloseQuietly(editor);
+    });
+
+    [Fact]
     public void With_no_capture_a_note_takes_the_pictures_place() => RunOnUiThread(() =>
     {
         var editor = new EditorWindow(null, null, new EditorSettings(), _ => { }, _ => { }, deleteCapture: _ => { }, howToCapture: () => "Press it");
