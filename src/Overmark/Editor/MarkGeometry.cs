@@ -64,6 +64,54 @@ internal static class MarkGeometry
     };
 
     /// <summary>
+    /// The box between corners <paramref name="from"/> and <paramref name="to"/> resized as <see cref="Resized"/> does,
+    /// but kept as the two corners, so a shape that depends on which way it was dragged (a triangle) stays that way
+    /// round, and flips over when dragged past the other side.
+    /// </summary>
+    public static (Point From, Point To) ResizedCorners(Point from, Point to, ShapeHandle handle, Point at, bool square)
+    {
+        var left = handle is ShapeHandle.TopLeft or ShapeHandle.Left or ShapeHandle.BottomLeft;
+        var right = handle is ShapeHandle.TopRight or ShapeHandle.Right or ShapeHandle.BottomRight;
+        var top = handle is ShapeHandle.TopLeft or ShapeHandle.Top or ShapeHandle.TopRight;
+        var bottom = handle is ShapeHandle.BottomLeft or ShapeHandle.Bottom or ShapeHandle.BottomRight;
+        if (square && (left || right) && (top || bottom))
+        {
+            // The opposite corner stays put; the dragged one goes where a square from there would.
+            var box = new Rect(from, to);
+            at = SquareEnd(new Point(left ? box.Right : box.Left, top ? box.Bottom : box.Top), at, square: true);
+        }
+
+        // Which of the two corners is on the side being dragged.
+        var fromIsLeft = from.X <= to.X;
+        var fromIsTop = from.Y <= to.Y;
+        if (left || right)
+        {
+            if (left == fromIsLeft)
+            {
+                from.X = at.X;
+            }
+            else
+            {
+                to.X = at.X;
+            }
+        }
+
+        if (top || bottom)
+        {
+            if (top == fromIsTop)
+            {
+                from.Y = at.Y;
+            }
+            else
+            {
+                to.Y = at.Y;
+            }
+        }
+
+        return (from, to);
+    }
+
+    /// <summary>
     /// Moves <paramref name="end"/> so the line from <paramref name="start"/> runs at the nearest multiple of 45°,
     /// keeping as much of its length along that direction as possible.
     /// </summary>
@@ -84,15 +132,18 @@ internal static class MarkGeometry
     }
 
     /// <summary>The rectangle dragged from <paramref name="start"/> to <paramref name="end"/>, made square (in the drag direction) if asked.</summary>
-    public static Rect RectangleFrom(Point start, Point end, bool square)
+    public static Rect RectangleFrom(Point start, Point end, bool square) => new(start, SquareEnd(start, end, square));
+
+    /// <summary>The far corner of the box dragged from <paramref name="start"/> to <paramref name="end"/>, moved to make it square (in the drag direction) if asked.</summary>
+    public static Point SquareEnd(Point start, Point end, bool square)
     {
-        if (square)
+        if (!square)
         {
-            var side = Math.Max(Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
-            end = new Point(start.X + side * Sign(end.X - start.X), start.Y + side * Sign(end.Y - start.Y));
+            return end;
         }
 
-        return new Rect(start, end);
+        var side = Math.Max(Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
+        return new Point(start.X + side * Sign(end.X - start.X), start.Y + side * Sign(end.Y - start.Y));
     }
 
     public static Point Midpoint(Point a, Point b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);

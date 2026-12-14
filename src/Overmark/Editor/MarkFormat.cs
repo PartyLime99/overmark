@@ -17,6 +17,9 @@ internal sealed class MarkData
 
     public double Width { get; set; }
 
+    /// <summary>For a rectangle, circle or triangle: what it's filled with, #AARRGGBB, or null for nothing.</summary>
+    public string? Fill { get; set; }
+
     public double[]? Points { get; set; }
 
     public double[]? Bounds { get; set; }
@@ -30,7 +33,7 @@ internal sealed class MarkData
     /// <summary>For a redact box: pixelated rather than solid.</summary>
     public bool Pixelate { get; set; }
 
-    /// <summary>For a dimension: Horizontal, Vertical or Aligned.</summary>
+    /// <summary>For a dimension: Horizontal, Vertical or Aligned. For a triangle: Right or Isosceles.</summary>
     public string? Kind { get; set; }
 
     /// <summary>For a dimension (or angle) whose text was moved: where it was put.</summary>
@@ -49,8 +52,9 @@ internal static class MarkFormat
     {
         var data = new MarkData
         {
-            Colour = $"#{mark.Style.Color.A:X2}{mark.Style.Color.R:X2}{mark.Style.Color.G:X2}{mark.Style.Color.B:X2}",
+            Colour = Hex(mark.Style.Color),
             Width = mark.Style.Width,
+            Fill = mark is ShapeMark { FillColour: { } fill } ? Hex(fill) : null,
         };
 
         switch (mark)
@@ -83,6 +87,11 @@ internal static class MarkFormat
             case EllipseMark m:
                 data.Type = "ellipse";
                 data.Bounds = [m.Bounds.X, m.Bounds.Y, m.Bounds.Width, m.Bounds.Height];
+                break;
+            case TriangleMark m:
+                data.Type = "triangle";
+                data.Points = Flatten([m.From, m.To]);
+                data.Kind = m.RightAngle ? "Right" : "Isosceles";
                 break;
             case RedactMark m:
                 data.Type = "redact";
@@ -128,6 +137,7 @@ internal static class MarkFormat
 
         var style = new StrokeStyle(colour, data.Width);
         var points = Points(data.Points);
+        var fill = ParseColour(data.Fill);
         return data.Type switch
         {
             "freehand" when points.Count > 0 => new FreehandMark(style, points),
@@ -135,8 +145,9 @@ internal static class MarkFormat
             "line" when points.Count == 2 => new LineMark(style, points[0], points[1]),
             "arrow" when points.Count == 2 => new ArrowMark(style, points[0], points[1]),
             "curve" when points.Count == 3 => new CurveMark(style, points[0], points[1], points[2], data.Arrowhead),
-            "rectangle" when Bounds(data.Bounds) is { } bounds => new RectangleMark(style, bounds),
-            "ellipse" when Bounds(data.Bounds) is { } bounds => new EllipseMark(style, bounds),
+            "rectangle" when Bounds(data.Bounds) is { } bounds => new RectangleMark(style, bounds, fill),
+            "ellipse" when Bounds(data.Bounds) is { } bounds => new EllipseMark(style, bounds, fill),
+            "triangle" when points.Count == 2 && data.Kind is "Right" or "Isosceles" => new TriangleMark(style, points[0], points[1], data.Kind == "Right", fill),
             "redact" when Bounds(data.Bounds) is { } bounds => new RedactMark(style, bounds, data.Pixelate),
             "text" when points.Count == 1 && data.Text is { } text => new TextMark(style, points[0], text, data.Boxed),
             "dimension" when points.Count == 3 && Enum.TryParse<DimensionKind>(data.Kind, out var kind) && Enum.IsDefined(kind) =>
@@ -147,6 +158,8 @@ internal static class MarkFormat
             _ => null,
         };
     }
+
+    private static string Hex(Color colour) => $"#{colour.A:X2}{colour.R:X2}{colour.G:X2}{colour.B:X2}";
 
     private static double[] Flatten(IEnumerable<Point> points) => [.. points.SelectMany(p => new[] { p.X, p.Y })];
 

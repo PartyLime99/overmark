@@ -34,11 +34,14 @@ internal sealed class HoverFlyouts
 
     public bool AnyOpen => _flyouts.Any(f => f.Flyout.IsOpen);
 
-    /// <summary>Makes <paramref name="flyout"/> pop up centred above <paramref name="button"/>, when the mouse rests on it.</summary>
-    public void Add(FrameworkElement button, Popup flyout)
+    /// <summary>
+    /// Makes <paramref name="flyout"/> pop up centred above <paramref name="button"/> (or <paramref name="below"/> it, for
+    /// a button at the top of the window), when the mouse rests on it.
+    /// </summary>
+    public void Add(FrameworkElement button, Popup flyout, bool below = false)
     {
         flyout.PlacementTarget = button;
-        flyout.Placement = PlacementMode.Top;
+        flyout.Placement = below ? PlacementMode.Bottom : PlacementMode.Top;
         flyout.Opened += (_, _) => flyout.Dispatcher.BeginInvoke(() => Centre(flyout, button), DispatcherPriority.Loaded);
         _flyouts.Add((button, flyout));
         button.MouseEnter += (_, _) =>
@@ -73,7 +76,7 @@ internal sealed class HoverFlyouts
             return;
         }
 
-        // Centred over the button. Top lines up the left edges, or the right edges where Windows drops menus to the left
+        // Centred on the button. Top (and Bottom) line up the left edges, or the right edges where Windows drops menus to the left
         // (the "right-handed" setting, common on touch screens), so shift by half the difference in width one way or the
         // other. Centre puts right anything this gets wrong once it's up.
         var button = (FrameworkElement)flyout.PlacementTarget;

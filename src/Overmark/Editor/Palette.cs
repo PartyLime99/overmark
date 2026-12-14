@@ -11,6 +11,13 @@ internal enum ToolKind
     Curve,
     Rectangle,
     Ellipse,
+
+    /// <summary>An isosceles triangle.</summary>
+    Triangle,
+
+    /// <summary>A right-angled triangle.</summary>
+    RightTriangle,
+
     Highlighter,
 
     /// <summary>The redact tool's solid box.</summary>

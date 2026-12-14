@@ -62,6 +62,7 @@ public class UiSnapshotTests
 
             SaveTyping();
             SaveTextMarks();
+            SaveShapes();
             SaveDimensions();
             SaveAngles();
             SaveRedactAndHandles();
@@ -107,6 +108,36 @@ public class UiSnapshotTests
         box.Foreground = new SolidColorBrush(Color.FromArgb(0x90, 0x00, 0xFF, 0x00));
         tools.Width = tools.Width; // places the box again now that layout has run
         Save(content, size, "editor-typing.png");
+
+        // Not closed: with marks on it, closing would ask (in a real dialog, on screen) whether to save them.
+    }
+
+    /// <summary>
+    /// The editor with the rectangle tool and a blue fill picked (the Fill chip in the hint pill, the filled sample in
+    /// the loaded pen), over outlined and filled rectangles, circles and both kinds of triangle, each way round.
+    /// </summary>
+    private static void SaveShapes()
+    {
+        var document = new EditorDocument(SampleCapture(760, 360));
+        StrokeStyle Style(int colour, double width) => new(Palette.Colours[colour], width);
+        var fill = Palette.Colours[4];
+        document.Add(new RectangleMark(Style(0, 5), new Rect(30, 30, 140, 90)));
+        document.Add(new RectangleMark(Style(0, 5), new Rect(30, 160, 140, 90), fill));
+        document.Add(new EllipseMark(Style(6, 3), new Rect(200, 30, 140, 90), Palette.Colours[2]));
+        document.Add(new EllipseMark(Style(3, 8), new Rect(200, 160, 140, 90), Palette.Colours[7]));
+        document.Add(new TriangleMark(Style(0, 5), new Point(370, 30), new Point(510, 120), RightAngle: false));
+        document.Add(new TriangleMark(Style(0, 5), new Point(370, 250), new Point(510, 160), RightAngle: false, fill));
+        document.Add(new TriangleMark(Style(5, 6), new Point(540, 30), new Point(680, 120), RightAngle: true, Palette.Colours[1]));
+        document.Add(new TriangleMark(Style(5, 6), new Point(680, 160), new Point(540, 250), RightAngle: true));
+
+        var editor = new EditorWindow(@"C:\x.png", null, new EditorSettings { Tool = "Rectangle", FillColour = "#1E88E5" }, _ => { }, _ => { }, document: document);
+        Save((FrameworkElement)editor.Content, new Size(1180, 640), "editor-shapes.png");
+
+        foreach (var (name, file) in new[] { ("ShapesFlyout", "shapes-flyout.png"), ("FillFlyout", "fill-flyout.png") })
+        {
+            var flyout = (System.Windows.Controls.Primitives.Popup)editor.FindName(name);
+            Save((FrameworkElement)flyout.Child, new Size(double.PositiveInfinity, double.PositiveInfinity), file);
+        }
 
         // Not closed: with marks on it, closing would ask (in a real dialog, on screen) whether to save them.
     }

@@ -320,6 +320,20 @@
             </ControlTemplate.Triggers>
         </ControlTemplate>
 
+        <!-- The custom colour button's wheel. -->
+        <ControlTemplate x:Key="WheelIcon" TargetType="ContentControl">
+            <Viewbox Width="18" Height="18">
+                <Canvas Width="20" Height="20">
+                    <Path Fill="#E53935" Data="M10,10 L10,0 A10,10 0 0 1 18.66,5 Z" />
+                    <Path Fill="#FB8C00" Data="M10,10 L18.66,5 A10,10 0 0 1 18.66,15 Z" />
+                    <Path Fill="#FDD835" Data="M10,10 L18.66,15 A10,10 0 0 1 10,20 Z" />
+                    <Path Fill="#43A047" Data="M10,10 L10,20 A10,10 0 0 1 1.34,15 Z" />
+                    <Path Fill="#1E88E5" Data="M10,10 L1.34,15 A10,10 0 0 1 1.34,5 Z" />
+                    <Path Fill="#8E24AA" Data="M10,10 L1.34,5 A10,10 0 0 1 10,0 Z" />
+                </Canvas>
+            </Viewbox>
+        </ControlTemplate>
+
         <Style x:Key="WheelButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Margin" Value="1,0" />
@@ -573,6 +587,40 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- A choice in the hint pill that opens a flyout (Fill), looking like the on/off options. -->
+        <Style x:Key="PillChip" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="5,0,10,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#3A414B" />
+            <Setter Property="DockPanel.Dock" Value="Right" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" CornerRadius="13" Background="White" BorderBrush="#DADFE5" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#F0F2F5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- No fill, in the fill flyout and on the Fill chip: a white circle struck through in red. -->
+        <ControlTemplate x:Key="NoFillIcon" TargetType="ContentControl">
+            <Grid Width="18" Height="18">
+                <Ellipse Fill="White" Stroke="#2E16191D" StrokeThickness="1" />
+                <Path Data="M4,14 L14,4" Stroke="#E53935" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Grid>
+        </ControlTemplate>
+
         <!-- The title bar's switch for the list of recent captures. -->
         <Style x:Key="BarToggle" TargetType="ToggleButton">
             <Setter Property="Focusable" Value="False" />
@@ -872,6 +920,18 @@
                                   ToolTip="Put the text on a box, so it stands out on a busy background" />
                     <ToggleButton x:Name="ArrowheadToggle" Style="{StaticResource PillToggle}" Content="Arrowhead" Visibility="Collapsed"
                                   ToolTip="Put an arrowhead on the end of curves" />
+                    <Button x:Name="FillButton" Style="{StaticResource PillChip}" Visibility="Collapsed"
+                            ToolTip="What rectangles, circles and triangles are filled with (Shift+1 to 9 pick one, Shift+0 no fill). The outline takes the pen's colour.">
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="16" Height="16">
+                                <Ellipse x:Name="FillChipSwatch" Stroke="#2E16191D" StrokeThickness="1" />
+                                <Viewbox x:Name="FillChipNone">
+                                    <ContentControl Template="{StaticResource NoFillIcon}" Focusable="False" />
+                                </Viewbox>
+                            </Grid>
+                            <TextBlock x:Name="FillChipText" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Border x:Name="ScaleChip" DockPanel.Dock="Right" Height="26" CornerRadius="13" Background="#EEF0F3" Padding="10,0" Margin="8,0,0,0" Visibility="Collapsed"
                             ToolTip="The scale dimensions measure in, from the length typed into a dimension. Type a length into another dimension to change it, or delete that one to go back to pixels.">
                         <TextBlock x:Name="ScaleText" FontSize="12" FontWeight="SemiBold" Foreground="#3A414B" VerticalAlignment="Center" />
@@ -948,7 +1008,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="38" Height="38" CornerRadius="11" Background="White" BorderBrush="#E3E7EC" BorderThickness="1">
                                     <Grid ClipToBounds="True">
-                                        <Path x:Name="PenSample" Data="M6,27 C11,7 18,32 23.5,17 C26,10.5 28.5,10.5 31,9.5" StrokeLineJoin="Round"
+                                        <Path x:Name="PenSample" StrokeLineJoin="Round"
                                               HorizontalAlignment="Left" VerticalAlignment="Top" />
                                         <TextBlock x:Name="PenSampleText" Text="Aa" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                                         <Border x:Name="PenSampleBox" Width="24" Height="18" CornerRadius="2" BorderBrush="#2E16191D" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -963,16 +1023,7 @@
 
                         <StackPanel x:Name="SwatchPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" />
                         <Button x:Name="CustomColourButton" Style="{StaticResource WheelButton}" VerticalAlignment="Center" ToolTip="Pick a custom colour (9 selects it afterwards)">
-                            <Viewbox Width="18" Height="18">
-                                <Canvas Width="20" Height="20">
-                                    <Path Fill="#E53935" Data="M10,10 L10,0 A10,10 0 0 1 18.66,5 Z" />
-                                    <Path Fill="#FB8C00" Data="M10,10 L18.66,5 A10,10 0 0 1 18.66,15 Z" />
-                                    <Path Fill="#FDD835" Data="M10,10 L18.66,15 A10,10 0 0 1 10,20 Z" />
-                                    <Path Fill="#43A047" Data="M10,10 L10,20 A10,10 0 0 1 1.34,15 Z" />
-                                    <Path Fill="#1E88E5" Data="M10,10 L1.34,15 A10,10 0 0 1 1.34,5 Z" />
-                                    <Path Fill="#8E24AA" Data="M10,10 L1.34,5 A10,10 0 0 1 10,0 Z" />
-                                </Canvas>
-                            </Viewbox>
+                            <ContentControl Template="{StaticResource WheelIcon}" Focusable="False" />
                         </Button>
                         <RadioButton x:Name="EyedropperTool" Style="{StaticResource DockTool}" Width="34" VerticalAlignment="Center"
                                      ToolTip="Eye dropper (I). Click anywhere on the picture to load the pen with its colour, then carry on with the tool you had. Marks selected with the move tool take the colour too.">
@@ -1045,7 +1096,7 @@
             </Popup>
 
             <Popup x:Name="ShapesFlyout" PlacementTarget="{Binding ElementName=ShapesGroup}" Placement="Top" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
-                <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="172">
+                <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="6" Width="200">
                     <StackPanel>
                         <RadioButton x:Name="RectangleTool" Style="{StaticResource FlyoutTool}" ToolTip="Rectangle (R). Hold Shift for a square.">
                             <DockPanel>
@@ -1059,6 +1110,20 @@
                                 <TextBlock Style="{StaticResource FlyoutKey}" Text="O" />
                                 <Path Style="{StaticResource SmallIcon}" Data="M2.5,9 A6.5,5.5 0 1 1 15.5,9 A6.5,5.5 0 1 1 2.5,9 Z" />
                                 <TextBlock Style="{StaticResource FlyoutName}" Text="Circle" />
+                            </DockPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="TriangleTool" Style="{StaticResource FlyoutTool}" ToolTip="Triangle (G). Drag a box: the point goes in the middle of the side you start from, so dragging down points it up. Hold Shift for a square box.">
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="G" />
+                                <Path Style="{StaticResource SmallIcon}" StrokeLineJoin="Miter" Data="M9,3 L15.5,15 H2.5 Z" />
+                                <TextBlock Style="{StaticResource FlyoutName}" Text="Triangle" />
+                            </DockPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="RightTriangleTool" Style="{StaticResource FlyoutTool}" ToolTip="Right triangle (Shift+G). Drag a box: the right angle goes below (or above) where you start, so dragging down and to the right puts it at the bottom left. Hold Shift for a square box.">
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource FlyoutKey}" Text="Shift+G" />
+                                <Path Style="{StaticResource SmallIcon}" StrokeLineJoin="Miter" Data="M3.5,3 V15 H15.5 Z" />
+                                <TextBlock Style="{StaticResource FlyoutName}" Text="Right triangle" />
                             </DockPanel>
                         </RadioButton>
                     </StackPanel>
@@ -1141,6 +1206,40 @@
                                 <TextBlock Style="{StaticResource FlyoutName}" Text="Pick a colour" />
                             </DockPanel>
                         </Button>
+                    </StackPanel>
+                </Border>
+            </Popup>
+            <!-- What shapes are filled with: nothing, a palette colour or a custom one. Drops down from the Fill chip. -->
+            <Popup x:Name="FillFlyout" PlacementTarget="{Binding ElementName=FillButton}" Placement="Bottom" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
+                <Border Margin="14" Style="{StaticResource FloatCard}" CornerRadius="16" Padding="10,8,10,10">
+                    <StackPanel>
+                        <TextBlock Text="Fill shapes with" FontSize="12" FontWeight="Bold" Margin="2,0,0,6" />
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel x:Name="FillSwatchPanel" Orientation="Horizontal">
+                                <RadioButton x:Name="NoFillSwatch" GroupName="Fills" Focusable="False" Margin="1,0" ToolTip="No fill, outline only (Shift+0)">
+                                    <RadioButton.Template>
+                                        <ControlTemplate TargetType="RadioButton">
+                                            <Grid Width="26" Height="26" Background="Transparent" UseLayoutRounding="False">
+                                                <Ellipse x:Name="Ring" Stroke="Transparent" StrokeThickness="2" />
+                                                <ContentControl Template="{StaticResource NoFillIcon}" Focusable="False" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Ring" Property="Stroke" Value="#C3CAD2" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Ring" Property="Stroke" Value="#16191D" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </RadioButton.Template>
+                                </RadioButton>
+                            </StackPanel>
+                            <Button x:Name="CustomFillButton" Style="{StaticResource WheelButton}" VerticalAlignment="Center" ToolTip="Fill with a custom colour (Shift+9 picks it afterwards)">
+                                <ContentControl Template="{StaticResource WheelIcon}" Focusable="False" />
+                            </Button>
+                        </StackPanel>
+                        <TextBlock FontSize="11" Foreground="#5A626D" Margin="2,6,0,0" Text="Shift+1 to 9 pick a fill, Shift+0 none" />
                     </StackPanel>
                 </Border>
             </Popup>
