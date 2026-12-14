@@ -43,6 +43,7 @@ internal sealed class DrawingTools
     private readonly List<Point> _dimensionPoints = [];
     private ToolKind _tool = ToolKind.Arrow;
     private Color _colour = Palette.Colours[0];
+    private Color? _markFill;
     private double _width = Palette.DefaultThickness;
     private bool _curveArrowhead;
     private bool _textBoxed;
@@ -109,6 +110,12 @@ internal sealed class DrawingTools
             Restyle(colour: value);
         }
     }
+
+    /// <summary>
+    /// What the next rectangle, circle or triangle is filled with, or null to leave it empty. Like the colour, it's
+    /// fixed when the shape starts.
+    /// </summary>
+    public Color? FillColour { get; set; }
 
     /// <summary>The thickness slider's value, in image pixels. Like the colour, it applies to text being typed too.</summary>
     public double Width
@@ -273,6 +280,7 @@ internal sealed class DrawingTools
 
         _drawing = true;
         _style = new StrokeStyle(_colour, Palette.StrokeWidth(_tool, _width));
+        _markFill = FillColour;
         _start = _end = point;
         _points.Clear();
         _points.Add(point);
@@ -653,8 +661,10 @@ internal sealed class DrawingTools
             ToolKind.Line when longEnough => new LineMark(_style, _start, _snappedEnd),
             ToolKind.Arrow when longEnough => new ArrowMark(_style, _start, _snappedEnd),
             ToolKind.Curve when longEnough => new CurveMark(_style, _start, MarkGeometry.Midpoint(_start, _snappedEnd), _snappedEnd, _curveArrowhead),
-            ToolKind.Rectangle when rectangle.Width >= MinimumSize || rectangle.Height >= MinimumSize => new RectangleMark(_style, rectangle),
-            ToolKind.Ellipse when rectangle.Width >= MinimumSize || rectangle.Height >= MinimumSize => new EllipseMark(_style, rectangle),
+            ToolKind.Rectangle when rectangle.Width >= MinimumSize || rectangle.Height >= MinimumSize => new RectangleMark(_style, rectangle, _markFill),
+            ToolKind.Ellipse when rectangle.Width >= MinimumSize || rectangle.Height >= MinimumSize => new EllipseMark(_style, rectangle, _markFill),
+            ToolKind.Triangle or ToolKind.RightTriangle when rectangle.Width >= MinimumSize && rectangle.Height >= MinimumSize =>
+                new TriangleMark(_style, _start, MarkGeometry.SquareEnd(_start, _end, shift), _tool == ToolKind.RightTriangle, _markFill),
             ToolKind.Redact or ToolKind.Pixelate when rectangle.Width >= MinimumSize && rectangle.Height >= MinimumSize => Redaction(rectangle),
             _ => null,
         };

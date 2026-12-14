@@ -109,7 +109,7 @@ internal sealed class HotkeySettings
 /// <summary>The editor's choices, remembered between captures.</summary>
 internal sealed class EditorSettings
 {
-    /// <summary>Freehand, Line, Arrow, Curve, Rectangle, Ellipse, Highlighter, Redact (a solid box), Pixelate, Text, Dimension or Angle.</summary>
+    /// <summary>Freehand, Line, Arrow, Curve, Rectangle, Ellipse, Triangle, RightTriangle, Highlighter, Redact (a solid box), Pixelate, Text, Dimension or Angle.</summary>
     public string? Tool { get; set; } = "Arrow";
 
     /// <summary>A colour like "#E53935".</summary>
@@ -125,6 +125,9 @@ internal sealed class EditorSettings
 
     /// <summary>The colour last picked with the custom colour button, if any.</summary>
     public string? CustomColour { get; set; }
+
+    /// <summary>What rectangles, circles and triangles are filled with, a colour like "#1E88E5", or null for no fill.</summary>
+    public string? FillColour { get; set; }
 
     /// <summary>Whether the list of recent captures is shown down the editor's left side.</summary>
     public bool ShowRecentCaptures { get; set; } = true;

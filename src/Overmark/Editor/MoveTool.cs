@@ -242,6 +242,13 @@ internal sealed class MoveTool
         ChangeSelected(mark => mark is RedactMark { Pixelate: true } ? mark : mark with { Style = mark.Style with { Color = colour } });
 
     /// <summary>
+    /// Fills the selected rectangles, circles and triangles with <paramref name="colour"/>, or empties them (null), as
+    /// one undo step. Other marks have no fill, so they're left alone.
+    /// </summary>
+    public void Refill(Color? colour) =>
+        ChangeSelected(mark => mark is ShapeMark shape ? shape with { FillColour = colour } : mark);
+
+    /// <summary>
     /// Gives the selected marks the thickness slider's <paramref name="thickness"/>. Changes make one undo step once
     /// <paramref name="finished"/>, so dragging the slider undoes in one go.
     /// </summary>

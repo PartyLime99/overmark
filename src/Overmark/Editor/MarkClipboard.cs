@@ -34,6 +34,8 @@ internal static class MarkClipboard
         CurveMark => "Curve",
         RectangleMark => "Rectangle",
         EllipseMark => "Circle",
+        TriangleMark { RightAngle: true } => "Right triangle",
+        TriangleMark => "Triangle",
         RedactMark { Pixelate: true } => "Pixelated box",
         RedactMark => "Solid box",
         TextMark => "Text",

@@ -11,8 +11,12 @@ namespace Overmark.Editor;
 
 /// <summary>Opens captures in the editor, in the editor window that's already open if there is one.</summary>
 internal sealed class EditorLauncher(
-    Func<AppSettings> settings, Action<EditorSettings> rememberSettings, Action openSettings, PinBoard pins, CaptureHistory history, TrayIcon tray)
+    Func<AppSettings> settings, Action<EditorSettings> rememberSettings, Action openSettings, PinBoard pins, CaptureHistory history, TrayIcon tray,
+    Action<Action<string?>> capture)
 {
+    /// <summary>How long Windows takes to animate a window minimising, so it isn't caught in the screenshot on its way out.</summary>
+    private static readonly TimeSpan MinimiseTime = TimeSpan.FromMilliseconds(300);
+
     private readonly Dictionary<string, EditorWindow> _open = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every editor window, including one with no capture open (which isn't in <see cref="_open"/>).</summary>
@@ -129,6 +133,46 @@ internal sealed class EditorLauncher(
     /// would be, put on the list, and opened.
     /// </summary>
     public void OpenPicture(EditorWindow current, BitmapSource picture) => OpenPicture(current, picture, CaptureKind.Pasted);
+
+    /// <summary>
+    /// The Take screenshot button: minimises <paramref name="current"/> so what's behind it can be captured, then
+    /// brings it back showing the screenshot (its unsaved marks kept as a draft), or as it was if the capture is
+    /// cancelled. It stays minimised if a recording is started instead.
+    /// </summary>
+    public async void TakeScreenshot(EditorWindow current)
+    {
+        if (current.WindowState == WindowState.Minimized)
+        {
+            // A double click: the first one is already on it.
+            return;
+        }
+
+        var state = current.WindowState;
+        current.WindowState = WindowState.Minimized;
+        await Task.Delay(MinimiseTime);
+        capture(path =>
+        {
+            if (!_windows.Contains(current))
+            {
+                // Closed from the taskbar in the meantime.
+                if (path is not null)
+                {
+                    Open(path);
+                }
+
+                return;
+            }
+
+            if (path is not null)
+            {
+                current.KeepDraft();
+                ShowIn(current, path);
+            }
+
+            current.WindowState = state;
+            ForegroundWindow.Activate(current);
+        });
+    }
 
     private void OpenPicture(EditorWindow current, BitmapSource picture, CaptureKind kind)
     {
@@ -312,7 +356,8 @@ internal sealed class EditorLauncher(
         window = new EditorWindow(
             path, image, settings().Editor, rememberSettings, Pin, history, other => SwitchTo(window!, other), _edits,
             kept, other => CloseCapture(window!, other), other => DeleteCapture(window!, other), HowToCapture,
-            openSettings, file => OpenFile(window!, file), picture => OpenPicture(window!, picture));
+            openSettings, file => OpenFile(window!, file), picture => OpenPicture(window!, picture),
+            () => TakeScreenshot(window!));
         if (path is not null)
         {
             _open[path] = window;

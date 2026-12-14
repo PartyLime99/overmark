@@ -26,7 +26,7 @@ internal partial class EditorWindow : Window
     private const double MaxZoom = 8;
 
     private static readonly ToolKind[] LineTools = [ToolKind.Line, ToolKind.Arrow, ToolKind.Curve];
-    private static readonly ToolKind[] ShapeTools = [ToolKind.Rectangle, ToolKind.Ellipse];
+    private static readonly ToolKind[] ShapeTools = [ToolKind.Rectangle, ToolKind.Ellipse, ToolKind.Triangle, ToolKind.RightTriangle];
     private static readonly ToolKind[] RedactTools = [ToolKind.Redact, ToolKind.Pixelate];
     private static readonly ToolKind[] MeasureTools = [ToolKind.Dimension, ToolKind.Angle];
 
@@ -40,6 +40,8 @@ internal partial class EditorWindow : Window
         [ToolKind.Curve] = ("Curve", "drag a line, then bend it from the handle in the middle · Enter finishes"),
         [ToolKind.Rectangle] = ("Rectangle", "drag a box · Shift makes a square"),
         [ToolKind.Ellipse] = ("Circle", "drag · Shift makes a perfect circle"),
+        [ToolKind.Triangle] = ("Triangle", "drag a box · the point goes on the side you start from · Shift makes the box square"),
+        [ToolKind.RightTriangle] = ("Right triangle", "drag a box · the right angle goes below or above where you start · Shift makes the box square"),
         [ToolKind.Highlighter] = ("Highlighter", "four times as wide, see-through · Shift keeps it straight"),
         [ToolKind.Redact] = ("Solid box", "drag a box over what to hide, to cover it in the pen's colour · Shift makes a square"),
         [ToolKind.Pixelate] = ("Pixelate", "drag a box over what to hide, to blur it into blocks · thickness sets the block size · Shift makes a square"),
@@ -50,6 +52,20 @@ internal partial class EditorWindow : Window
         [ToolKind.Crop] = ("Crop", "drag a box, then press Enter"),
         [ToolKind.Eyedropper] = ("Eye dropper", "click the picture to load the pen with that colour · then back to the tool you had"),
     };
+
+    /// <summary>The loaded pen's sample stroke, in its 38 px tile.</summary>
+    private static readonly Geometry Squiggle = Frozen("M6,27 C11,7 18,32 23.5,17 C26,10.5 28.5,10.5 31,9.5");
+
+    /// <summary>The loaded pen's sample for the shape tools: the shape itself.</summary>
+    private static readonly Dictionary<ToolKind, Geometry> PenSamples = new()
+    {
+        [ToolKind.Rectangle] = Frozen("M8,10 H30 V28 H8 Z"),
+        [ToolKind.Ellipse] = Frozen("M7,19 A12,9 0 1 1 31,19 A12,9 0 1 1 7,19 Z"),
+        [ToolKind.Triangle] = Frozen("M19,8 L31,29 H7 Z"),
+        [ToolKind.RightTriangle] = Frozen("M8,8 V30 H30 Z"),
+    };
+
+    private static Geometry Frozen(string data) => (Geometry)Geometry.Parse(data).GetAsFrozen();
 
     /// <summary>Stands in for the picture while no capture is open; it isn't shown.</summary>
     private static readonly BitmapSource NoPicture = MakeNoPicture();
@@ -65,6 +81,8 @@ internal partial class EditorWindow : Window
     private readonly Dictionary<ToolKind, RadioButton> _toolButtons;
     private readonly List<RadioButton> _swatches = [];
     private readonly RadioButton _customSwatch;
+    private readonly List<RadioButton> _fillSwatches = [];
+    private readonly RadioButton _customFillSwatch;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private readonly HoverFlyouts _flyouts = new();
 
@@ -82,6 +100,7 @@ internal partial class EditorWindow : Window
     private ColourSampler? _sampler;
     private bool _syncingTools;
     private Color? _customColour;
+    private Color? _customFill;
     private double _zoom = 1;
     private bool _fitToWindow = true;
     private bool _applyingSettings;
@@ -122,11 +141,13 @@ internal partial class EditorWindow : Window
     /// <param name="howToCapture">What the note says when no capture is open.</param>
     /// <param name="openFile">Opens an image file from elsewhere in place of this capture; null leaves out opening, pasting and dropping images.</param>
     /// <param name="openPicture">Saves a pasted (or dropped) picture as a capture and opens it in place of this one.</param>
+    /// <param name="takeScreenshot">Takes a screenshot to open in this window; null leaves the buttons out.</param>
     public EditorWindow(
         string? path, BitmapSource? image, EditorSettings settings, Action<EditorSettings> rememberSettings, Action<BitmapSource> pin,
         CaptureHistory? history = null, Action<string>? switchTo = null, EditStore? edits = null, EditorDocument? document = null,
         Action<string>? closeCapture = null, Action<string>? deleteCapture = null, Func<string>? howToCapture = null,
-        Action? openSettings = null, Action<string>? openFile = null, Action<BitmapSource>? openPicture = null)
+        Action? openSettings = null, Action<string>? openFile = null, Action<BitmapSource>? openPicture = null,
+        Action? takeScreenshot = null)
     {
         InitializeComponent();
         _path = path;
@@ -153,6 +174,8 @@ internal partial class EditorWindow : Window
             [ToolKind.Curve] = CurveTool,
             [ToolKind.Rectangle] = RectangleTool,
             [ToolKind.Ellipse] = EllipseTool,
+            [ToolKind.Triangle] = TriangleTool,
+            [ToolKind.RightTriangle] = RightTriangleTool,
             [ToolKind.Highlighter] = HighlighterTool,
             [ToolKind.Redact] = RedactTool,
             [ToolKind.Pixelate] = PixelateTool,
@@ -180,6 +203,10 @@ internal partial class EditorWindow : Window
         SetUpFlyout(MeasureGroup, MeasureFlyout, MeasureTools, () => _lastMeasureTool);
 
         _customSwatch = BuildSwatches();
+        _customFillSwatch = BuildFillSwatches();
+        _flyouts.Add(FillButton, FillFlyout, below: true);
+        FillButton.Click += (_, _) => _flyouts.Open(FillFlyout);
+        CustomFillButton.Click += (_, _) => PickCustomFill();
         ThicknessSlider.ValueChanged += (_, e) => SetThickness(e.NewValue);
         ThicknessSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) => _document.FinishChanging()), handledEventsToo: true);
         ThinnerButton.Click += (_, _) => StepThickness(-1);
@@ -209,6 +236,12 @@ internal partial class EditorWindow : Window
         DeleteButton.Click += (_, _) => DeleteCapture();
         SettingsButton.Click += (_, _) => openSettings?.Invoke();
         SettingsButton.Visibility = openSettings is null ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var button in new[] { ScreenshotButton, NoCaptureScreenshotButton })
+        {
+            button.Click += (_, _) => takeScreenshot?.Invoke();
+            button.Visibility = takeScreenshot is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         MinimiseButton.Click += (_, _) => SystemCommands.MinimizeWindow(this);
         MaximiseButton.Click += (_, _) =>
         {
@@ -267,6 +300,8 @@ internal partial class EditorWindow : Window
         Loaded += (_, _) => FitToWindow();
         SizeChanged += (_, _) =>
         {
+            // In a narrow window the file name needs the room more.
+            ScreenshotLabel.Visibility = ActualWidth < 860 ? Visibility.Collapsed : Visibility.Visible;
             if (_fitToWindow)
             {
                 FitToWindow();
@@ -531,6 +566,125 @@ internal partial class EditorWindow : Window
         _move.Recolour(SwatchColour(swatch));
     }
 
+    /// <summary>
+    /// The fill flyout's swatches: no fill (already there), the palette's colours, and the custom fill once one has been
+    /// picked. Like the pen's, picking one also fills the shapes selected with the move tool.
+    /// </summary>
+    private RadioButton BuildFillSwatches()
+    {
+        var template = (ControlTemplate)FindResource("SwatchTemplate");
+        SetUpFillSwatch(NoFillSwatch);
+        for (var i = 0; i < Palette.Colours.Count; i++)
+        {
+            var swatch = MakeFillSwatch(template, Palette.Colours[i], $"{Palette.ColourNames[i]} fill (Shift+{i + 1})");
+            _fillSwatches.Add(swatch);
+            FillSwatchPanel.Children.Add(swatch);
+        }
+
+        var custom = MakeFillSwatch(template, Colors.Transparent, "Custom fill (Shift+9)");
+        custom.Visibility = Visibility.Collapsed;
+        FillSwatchPanel.Children.Add(custom);
+        return custom;
+    }
+
+    private RadioButton MakeFillSwatch(ControlTemplate template, Color colour, string toolTip)
+    {
+        var swatch = new RadioButton
+        {
+            Template = template,
+            GroupName = "Fills",
+            Focusable = false,
+            Margin = new Thickness(1, 0, 1, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(colour),
+            ToolTip = toolTip,
+        };
+        SetUpFillSwatch(swatch);
+        return swatch;
+    }
+
+    private void SetUpFillSwatch(RadioButton swatch)
+    {
+        swatch.Checked += (_, _) => SelectFill(FillOf(swatch));
+
+        // As for the pen's swatches, clicking the fill already picked still fills a selected shape with it.
+        swatch.Click += (_, _) =>
+        {
+            _move.Refill(FillOf(swatch));
+            FillFlyout.IsOpen = false;
+        };
+    }
+
+    /// <summary>The colour a fill swatch stands for, or null for no fill.</summary>
+    private Color? FillOf(RadioButton swatch) => swatch == NoFillSwatch ? null : SwatchColour(swatch);
+
+    /// <summary>A fill picked by its key (Shift and a number), which (like a click) fills the selected shapes.</summary>
+    private void PickFill(RadioButton swatch)
+    {
+        swatch.IsChecked = true;
+        _move.Refill(FillOf(swatch));
+    }
+
+    /// <summary>Fills the next shapes with <paramref name="colour"/> (null for none), and the move tool's selected shapes, if any.</summary>
+    private void SelectFill(Color? colour)
+    {
+        _tools.FillColour = colour;
+        ShowFillChip();
+        ShowPen();
+        RememberChoices();
+        _move.Refill(colour);
+    }
+
+    /// <summary>
+    /// The Fill chip in the hint pill, saying what shapes are filled with: shown for the shape tools, and for the move
+    /// tool (or the eye dropper, which keeps its selection) while a shape is selected, so its fill can be changed.
+    /// </summary>
+    private void ShowFillChip()
+    {
+        var tool = _tools.Tool;
+        var shown = ShapeTools.Contains(tool) || tool is ToolKind.Move or ToolKind.Eyedropper && _move.SelectedMarks.Any(mark => mark is ShapeMark);
+        FillButton.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        if (!shown)
+        {
+            FillFlyout.IsOpen = false;
+        }
+
+        var fill = _tools.FillColour;
+        FillChipNone.Visibility = fill is null ? Visibility.Visible : Visibility.Collapsed;
+        FillChipSwatch.Fill = fill is { } colour ? new SolidColorBrush(colour) : null;
+        FillChipText.Text = fill is { } named ? $"{ColourName(named)} fill" : "No fill";
+    }
+
+    /// <summary>A palette colour's name, or Custom.</summary>
+    private static string ColourName(Color colour) => Palette.Colours.ToList().IndexOf(colour) is var index and >= 0 ? Palette.ColourNames[index] : "Custom";
+
+    private void PickCustomFill()
+    {
+        var start = _tools.FillColour ?? _tools.Colour;
+        using var dialog = new System.Windows.Forms.ColorDialog
+        {
+            FullOpen = true,
+            AnyColor = true,
+            Color = System.Drawing.Color.FromArgb(start.R, start.G, start.B),
+        };
+        FillFlyout.IsOpen = false;
+        if (dialog.ShowDialog(new Win32Owner(this)) != System.Windows.Forms.DialogResult.OK)
+        {
+            return;
+        }
+
+        SetCustomFill(Color.FromRgb(dialog.Color.R, dialog.Color.G, dialog.Color.B));
+        _customFillSwatch.IsChecked = true;
+        SelectFill(_customFill); // in case the custom fill was already picked
+    }
+
+    private void SetCustomFill(Color colour)
+    {
+        _customFill = colour;
+        _customFillSwatch.Background = new SolidColorBrush(colour);
+        _customFillSwatch.Visibility = Visibility.Visible;
+    }
+
     private void SelectTool(ToolKind tool)
     {
         _pickingColour = false;
@@ -550,6 +704,7 @@ internal partial class EditorWindow : Window
         HintText.Text = ToolHints[tool].Hint;
         ShowToolButtons();
         ShowPen();
+        ShowFillChip();
 
         // The eraser shows its own circle instead of the crosshair; the move tool's pointer shows what it would grab.
         DrawingLayer.Cursor = tool switch
@@ -631,7 +786,8 @@ internal partial class EditorWindow : Window
     /// <summary>
     /// The loaded pen in the dock: a sample in the pen's colour and thickness (or "Aa" at the text size for the text
     /// tool, or a box for the redact tool), the colour's name, and the thickness, or for the text tool the text size it
-    /// gives, and for pixelating the block size.
+    /// gives, and for pixelating the block size. For a shape tool, the sample is that shape, filled as it will be, and
+    /// the fill is named after the thickness.
     /// </summary>
     private void ShowPen()
     {
@@ -642,18 +798,23 @@ internal partial class EditorWindow : Window
         var text = tool == ToolKind.Text;
         var redact = RedactTools.Contains(tool);
         var pixelate = tool == ToolKind.Pixelate;
+        var shape = ShapeTools.Contains(tool);
+        var fill = shape ? _tools.FillColour : null;
 
         PenSample.Visibility = text || redact ? Visibility.Collapsed : Visibility.Visible;
         PenSampleText.Visibility = text ? Visibility.Visible : Visibility.Collapsed;
         PenSampleBox.Visibility = redact ? Visibility.Visible : Visibility.Collapsed;
         PenSampleBox.Background = pixelate ? (Brush)FindResource("MosaicBrush") : brush;
         PenSample.Stroke = brush;
+        PenSample.Data = PenSamples.GetValueOrDefault(tool, Squiggle);
+        PenSample.Fill = fill is { } fillColour ? new SolidColorBrush(fillColour) : null;
+        PenSample.StrokeLineJoin = shape ? PenLineJoin.Miter : PenLineJoin.Round;
         PenSampleText.Foreground = brush;
         PenSampleText.FontSize = Math.Min(Palette.StrokeWidth(ToolKind.Text, _tools.Width), 22);
 
         // Capped so the sample stays inside its tile; the number beside it is exact.
         var highlighter = tool == ToolKind.Highlighter;
-        PenSample.StrokeThickness = highlighter ? Math.Min(Palette.StrokeWidth(tool, _tools.Width), 22) : Math.Min(_tools.Width, 14);
+        PenSample.StrokeThickness = highlighter ? Math.Min(Palette.StrokeWidth(tool, _tools.Width), 22) : Math.Min(_tools.Width, shape ? 6 : 14);
         PenSample.Opacity = highlighter ? Palette.HighlighterAlpha / 255.0 : 1;
         PenSample.StrokeStartLineCap = PenSample.StrokeEndLineCap = highlighter ? PenLineCap.Flat : PenLineCap.Round;
 
@@ -662,6 +823,7 @@ internal partial class EditorWindow : Window
         ThicknessText.Text = text ? $"{Palette.StrokeWidth(ToolKind.Text, _tools.Width):0} px text"
             : pixelate ? $"{Palette.BlockSize(_tools.Width)} px blocks"
             : redact ? "solid box"
+            : fill is { } filled ? $"{_tools.Width:0} px, {ColourName(filled)} fill"
             : $"{_tools.Width:0} px";
     }
 
@@ -813,6 +975,24 @@ internal partial class EditorWindow : Window
             _tools.CurveArrowhead = settings.CurveArrowhead;
             TextBoxToggle.IsChecked = settings.TextBoxed;
             _tools.TextBoxed = settings.TextBoxed;
+
+            var fill = ParseColour(settings.FillColour);
+            var fillIndex = fill is { } filled ? Palette.Colours.ToList().IndexOf(filled) : -1;
+            if (fill is null)
+            {
+                NoFillSwatch.IsChecked = true;
+            }
+            else if (fillIndex >= 0)
+            {
+                _fillSwatches[fillIndex].IsChecked = true;
+            }
+            else
+            {
+                SetCustomFill(fill.Value);
+                _customFillSwatch.IsChecked = true;
+            }
+
+            _tools.FillColour = fill;
             ShowRecent = settings.ShowRecentCaptures;
 
             var tool = Enum.TryParse<ToolKind>(settings.Tool, true, out var saved) && saved is not (ToolKind.Move or ToolKind.Eraser or ToolKind.Crop or ToolKind.Eyedropper)
@@ -841,6 +1021,7 @@ internal partial class EditorWindow : Window
             CurveArrowhead = _tools.CurveArrowhead,
             TextBoxed = _tools.TextBoxed,
             CustomColour = _customColour is { } custom ? Hex(custom) : null,
+            FillColour = _tools.FillColour is { } fill ? Hex(fill) : null,
             ShowRecentCaptures = RecentToggle.IsChecked == true,
         });
     }
@@ -1140,6 +1321,12 @@ internal partial class EditorWindow : Window
             case Key.O when !ctrl:
                 EllipseTool.IsChecked = true;
                 break;
+            case Key.G when !ctrl && IsShiftDown:
+                RightTriangleTool.IsChecked = true;
+                break;
+            case Key.G when !ctrl:
+                TriangleTool.IsChecked = true;
+                break;
             case Key.H when !ctrl:
                 HighlighterTool.IsChecked = true;
                 break;
@@ -1178,6 +1365,19 @@ internal partial class EditorWindow : Window
                 break;
             case Key.B when !ctrl:
                 RemoveWhiteBackground();
+                break;
+            case Key.D0 when !ctrl && IsShiftDown:
+                PickFill(NoFillSwatch);
+                break;
+            case >= Key.D1 and <= Key.D8 when !ctrl && IsShiftDown:
+                PickFill(_fillSwatches[key - Key.D1]);
+                break;
+            case Key.D9 when !ctrl && IsShiftDown:
+                if (_customFill is not null)
+                {
+                    PickFill(_customFillSwatch);
+                }
+
                 break;
             case >= Key.D1 and <= Key.D8 when !ctrl:
                 PickSwatch(_swatches[key - Key.D1]);
@@ -1987,6 +2187,8 @@ internal partial class EditorWindow : Window
         {
             _copyTarget = [.. _move.SelectedMarks];
         }
+
+        ShowFillChip();
     }
 
     /// <summary>When a capture in the list was taken: the time today, the day and time this week, or the date before that.</summary>

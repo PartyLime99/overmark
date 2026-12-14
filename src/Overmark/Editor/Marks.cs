@@ -259,16 +259,41 @@ internal sealed record CurveMark(StrokeStyle Style, Point Start, Point Through, 
     }
 }
 
-/// <summary>An ellipse (a circle when its bounds are square), outline only.</summary>
-internal sealed record EllipseMark(StrokeStyle Style, Rect Bounds) : Mark(Style)
+/// <summary>
+/// A closed shape drawn by dragging out a box: a rectangle, circle or triangle. It's outlined in the pen's colour and,
+/// if it has a <see cref="FillColour"/>, filled with that; then anywhere inside counts for erasing and grabbing, not
+/// just the outline.
+/// </summary>
+internal abstract record ShapeMark(StrokeStyle Style, Color? FillColour) : Mark(Style)
 {
     public override void Draw(DrawingContext dc)
     {
-        var pen = new Pen(Fill(), Style.Width);
-        pen.Freeze();
-        dc.DrawGeometry(null, pen, Centreline());
+        var outline = Centreline();
+        if (FillColour is { } colour)
+        {
+            var fill = new SolidColorBrush(colour);
+            fill.Freeze();
+            dc.DrawGeometry(fill, null, outline);
+        }
+
+        dc.DrawGeometry(null, OutlinePen(), outline);
     }
 
+    public override bool IsTouchedBy(Point point, double radius) =>
+        base.IsTouchedBy(point, radius) || FillColour is not null && Centreline().FillContains(point);
+
+    /// <summary>The pen the outline is drawn with.</summary>
+    protected virtual Pen OutlinePen()
+    {
+        var pen = new Pen(Fill(), Style.Width);
+        pen.Freeze();
+        return pen;
+    }
+}
+
+/// <summary>An ellipse (a circle when its bounds are square).</summary>
+internal sealed record EllipseMark(StrokeStyle Style, Rect Bounds, Color? FillColour = null) : ShapeMark(Style, FillColour)
+{
     public override Mark MovedBy(Vector offset) => this with { Bounds = Rect.Offset(Bounds, offset) };
 
     public override IReadOnlyList<(ShapeHandle Handle, Point At)> Handles => MarkGeometry.BoxHandles(Bounds);
@@ -276,17 +301,72 @@ internal sealed record EllipseMark(StrokeStyle Style, Rect Bounds) : Mark(Style)
     /// <summary>Resized by the box round it; Shift on a corner makes it a circle.</summary>
     public override Mark Reshaped(ShapeHandle handle, Point to, bool shift) => this with { Bounds = MarkGeometry.Resized(Bounds, handle, to, shift) };
 
-    // Only the outline counts, as with rectangles.
+    // Unfilled, only the outline counts, as with rectangles.
     protected override Geometry Centreline() => new EllipseGeometry(Bounds);
 }
 
-internal sealed record RectangleMark(StrokeStyle Style, Rect Bounds) : Mark(Style)
+/// <summary>
+/// A triangle filling the box dragged from <see cref="From"/> to <see cref="To"/>, which way round depending on the
+/// drag. A right-angled one has its right angle level with <see cref="To"/>, below or above <see cref="From"/>, so
+/// dragging down and to the right puts it at the bottom left. An isosceles one has its point halfway along
+/// <see cref="From"/>'s side of the box and its base along <see cref="To"/>'s, so dragging down points it up.
+/// </summary>
+internal sealed record TriangleMark(StrokeStyle Style, Point From, Point To, bool RightAngle, Color? FillColour = null) : ShapeMark(Style, FillColour)
 {
-    public override void Draw(DrawingContext dc)
+    public Rect Bounds => new(From, To);
+
+    /// <summary>Its corners: the point (for a right-angled one, the corner beside the right angle), then the base's two ends.</summary>
+    public IReadOnlyList<Point> Corners => RightAngle
+        ? [From, new Point(From.X, To.Y), To]
+        : [new Point((From.X + To.X) / 2, From.Y), new Point(From.X, To.Y), To];
+
+    // Sharp corners reach past the box, so the extent is what the outline actually covers.
+    public override Rect Extent => Centreline().GetRenderBounds(OutlinePen());
+
+    public override Mark MovedBy(Vector offset) => this with { From = From + offset, To = To + offset };
+
+    public override IReadOnlyList<(ShapeHandle Handle, Point At)> Handles => MarkGeometry.BoxHandles(Bounds);
+
+    /// <summary>
+    /// Resized by the box round it, like a rectangle, and Shift on a corner makes the box square. Dragged past the
+    /// other side, it flips over.
+    /// </summary>
+    public override Mark Reshaped(ShapeHandle handle, Point to, bool shift)
+    {
+        var (from, end) = MarkGeometry.ResizedCorners(From, To, handle, to, shift);
+        return this with { From = from, To = end };
+    }
+
+    protected override Pen OutlinePen()
+    {
+        var pen = new Pen(Fill(), Style.Width) { LineJoin = PenLineJoin.Miter, MiterLimit = 4 };
+        pen.Freeze();
+        return pen;
+    }
+
+    protected override Geometry Centreline()
+    {
+        var corners = Corners;
+        var triangle = new StreamGeometry();
+        using (var context = triangle.Open())
+        {
+            context.BeginFigure(corners[0], isFilled: true, isClosed: true);
+            context.LineTo(corners[1], isStroked: true, isSmoothJoin: false);
+            context.LineTo(corners[2], isStroked: true, isSmoothJoin: false);
+        }
+
+        triangle.Freeze();
+        return triangle;
+    }
+}
+
+internal sealed record RectangleMark(StrokeStyle Style, Rect Bounds, Color? FillColour = null) : ShapeMark(Style, FillColour)
+{
+    protected override Pen OutlinePen()
     {
         var pen = new Pen(Fill(), Style.Width) { LineJoin = PenLineJoin.Miter };
         pen.Freeze();
-        dc.DrawRectangle(null, pen, Bounds);
+        return pen;
     }
 
     public override Mark MovedBy(Vector offset) => this with { Bounds = Rect.Offset(Bounds, offset) };

@@ -29,6 +29,9 @@ internal sealed class CaptureController(
     private CaptureSession? _session;
     private CapturePopup? _popup;
 
+    // Set while the editor's Take screenshot button is waiting for the capture.
+    private Action<string?>? _editorWaiting;
+
     /// <summary>The file the most recent capture was saved to, if any.</summary>
     public string? LastSavedPath { get; private set; }
 
@@ -83,6 +86,23 @@ internal sealed class CaptureController(
             Log.Error($"{action.DisplayName()} failed", ex);
             CloseOverlay();
             tray.Notify("Capture failed", ex.Message);
+            TakeEditorWaiting()?.Invoke(null);
+        }
+    }
+
+    /// <summary>
+    /// A region capture for the editor's Take screenshot button. <paramref name="done"/> gets the file it was saved to
+    /// instead of the preview popping up, or null if it was cancelled or couldn't be saved. It isn't called if a
+    /// recording is started instead, so that the editor stays out of the video.
+    /// </summary>
+    public void RunForEditor(Action<string?> done)
+    {
+        _editorWaiting = done;
+
+        // If a hotkey got in first, the overlay is already open and its capture goes to the editor.
+        if (_session is null)
+        {
+            Run(HotkeyAction.RegionCapture);
         }
     }
 
@@ -185,9 +205,11 @@ internal sealed class CaptureController(
     private void OnSessionFinished(Screenshot screenshot, CaptureOutcome? outcome)
     {
         CloseOverlay();
+        var editor = TakeEditorWaiting();
         if (outcome is null)
         {
             Log.Info("Capture cancelled");
+            editor?.Invoke(null);
             return;
         }
 
@@ -202,7 +224,14 @@ internal sealed class CaptureController(
             return;
         }
 
-        _ = DeliverAsync(screenshot.Crop(outcome.Region), outcome);
+        _ = DeliverAsync(screenshot.Crop(outcome.Region), outcome, editor);
+    }
+
+    private Action<string?>? TakeEditorWaiting()
+    {
+        var waiting = _editorWaiting;
+        _editorWaiting = null;
+        return waiting;
     }
 
     private void CloseOverlay()
@@ -237,7 +266,7 @@ internal sealed class CaptureController(
         _ = DeliverAsync(ScreenCapture.Capture(monitor.Bounds).Image, new CaptureOutcome(monitor.Bounds, CaptureKind.FullScreen));
     }
 
-    private async Task DeliverAsync(BitmapSource image, CaptureOutcome outcome)
+    private async Task DeliverAsync(BitmapSource image, CaptureOutcome outcome, Action<string?>? editor = null)
     {
         try
         {
@@ -253,6 +282,19 @@ internal sealed class CaptureController(
             {
                 LastSavedPath = saved;
                 history.Add(new CaptureRecord(saved, outcome.Kind, DateTime.Now, outcome.Region.Width, outcome.Region.Height));
+            }
+
+            if (editor is not null)
+            {
+                var tellEditor = editor;
+                editor = null;
+                tellEditor(result.SavedPath);
+                if (result is { Copied: true, SavedPath: not null })
+                {
+                    return;
+                }
+
+                // Something went wrong, so the preview or notification below says what.
             }
 
             if (current.PopupSeconds > 0 && (result.Copied || result.SavedPath is not null))
@@ -281,6 +323,7 @@ internal sealed class CaptureController(
         {
             Log.Error("Couldn't deliver capture", ex);
             tray.Notify("Capture failed", ex.Message);
+            editor?.Invoke(null);
         }
     }
 
